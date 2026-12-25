@@ -130,6 +130,7 @@ private def RoundPreserves (state : SearchState l α) : RoundResult l α → Pro
       StateSub state restartState ∧ restartState.frontier = restartState.partialConfigs.toList
   | .haltingEdge | .timeout => True
 
+omit [DecidableEq α] [Inhabited α] in
 private lemma RoundPreserves.of_sub {s1 s2 : SearchState l α} {r : RoundResult l α}
     (h1 : StateSub s1 s2) (h2 : RoundPreserves s2 r) : RoundPreserves s1 r := by
   cases r with

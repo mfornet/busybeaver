@@ -24,21 +24,14 @@ private def advance (m : M) (σ : RunnerState m k b) :
     TM.Model.HaltM m (Σ b', RunnerState m (k + 1) b') :=
   match hstep : TM.Model.step m σ.cfg with
   | ⟨dn, .halted _⟩ =>
-      .halts_prf b σ.cfg <| by
-        constructor
-        · simp [TM.Model.LastState, hstep]
-        · exact σ.multistepBase
+      .halts_prf b σ.cfg ⟨by simp [TM.Model.LastState, hstep], σ.multistepBase⟩
   | ⟨dn, .continue nxt⟩ =>
       .unknown ⟨b + dn, {
         cfg := nxt
-        multistep := by
-          have hcontinue : TM.Model.Step m σ.cfg nxt := by
-            simp [TM.Model.Step, hstep]
-          simpa using TM.Model.Multistep.trans σ.multistep (TM.Model.Multistep.single hcontinue)
-        multistepBase := by
-          have hbase : TM.Model.StepBase m dn σ.cfg nxt := by
-            simp [TM.Model.StepBase, hstep]
-          simpa using TM.Model.MultistepBase.trans σ.multistepBase (TM.Model.MultistepBase.single hbase)
+        multistep := TM.Model.Multistep.trans σ.multistep
+          (TM.Model.Multistep.single (by simp [TM.Model.Step, hstep]))
+        multistepBase := TM.Model.MultistepBase.trans σ.multistepBase
+          (TM.Model.MultistepBase.single (by simp [TM.Model.StepBase, hstep]))
       }⟩
 
 @[specialize bound]
@@ -52,41 +45,25 @@ def looperDecider (bound : ℕ) (m : M) : TM.Model.HaltM m Unit := Id.run do
         let ⟨_, heir1⟩ ← advance m heir
         let ⟨_, nheir⟩ ← advance m heir1
         let ⟨_, ntort⟩ ← advance m tort
+        have hAdv : ∃ nth, ntort.cfg -[m]{nth + 1}->' nheir.cfg := by
+          obtain ⟨nth, hnth⟩ := TM.Model.Machine.EvStep.to_multistep hht
+          have h1 : tort.cfg -[m]{1}->' ntort.cfg :=
+            TM.Model.Multistep.split_add tort.multistep ntort.multistep
+          have h2 : heir.cfg -[m]{2}->' nheir.cfg :=
+            TM.Model.Multistep.split_add heir.multistep nheir.multistep
+          have htot : tort.cfg -[m]{1 + (nth + 1)}->' nheir.cfg := by
+            rw [show 1 + (nth + 1) = nth + 2 by omega]
+            exact TM.Model.Multistep.trans hnth h2
+          exact ⟨nth, TM.Model.Multistep.split_add h1 htot⟩
         if heq : nheir.cfg = ntort.cfg then
-          .loops_prf (by
-            suffices TM.Model.ClosedSet m (fun cfg => cfg = ntort.cfg) default by
-              exact this.nonHalting
-            constructor
-            · intro A
-              rcases A with ⟨A, hA⟩
-              subst A
-              have hTortNTort : tort.cfg -[m]{1}->' ntort.cfg := by
-                simpa using TM.Model.Multistep.split_add tort.multistep ntort.multistep
-              have hHeirNHeir : heir.cfg -[m]{2}->' nheir.cfg := by
-                simpa [Nat.add_comm] using TM.Model.Multistep.split_add heir.multistep nheir.multistep
-              obtain ⟨nth, hnth⟩ := TM.Model.Machine.EvStep.to_multistep hht
-              have htortNTort : tort.cfg -[m]{nth + 2}->' ntort.cfg := by
-                have : tort.cfg -[m]{nth + 2}->' nheir.cfg := by
-                  simpa [Nat.add_assoc] using TM.Model.Multistep.trans hnth hHeirNHeir
-                simpa [heq] using this
-              have hCycle : ntort.cfg -[m]{nth + 1}->' ntort.cfg := by
-                have htortNTort' : tort.cfg -[m]{1 + (nth + 1)}->' ntort.cfg := by
-                  simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using htortNTort
-                simpa [Nat.add_assoc] using TM.Model.Multistep.split_add hTortNTort htortNTort'
-              exact ⟨⟨ntort.cfg, rfl⟩, TM.Model.Progress.from_multistep hCycle⟩
-            · exact ⟨⟨ntort.cfg, rfl⟩, TM.Model.Multistep.to_evstep ntort.multistep⟩)
+          .loops_prf <| TM.Model.ClosedSet.nonHalting (p := (· = ntort.cfg))
+            ⟨fun ⟨_, hA⟩ => by
+              obtain ⟨nth, hcyc⟩ := hAdv
+              subst hA; rw [heq] at hcyc
+              exact ⟨⟨ntort.cfg, rfl⟩, TM.Model.Progress.from_multistep hcyc⟩,
+             ⟨⟨ntort.cfg, rfl⟩, TM.Model.Multistep.to_evstep ntort.multistep⟩⟩
         else
-          looperDecInner n ntort nheir (by
-            obtain ⟨nth, hnth⟩ := TM.Model.Machine.EvStep.to_multistep hht
-            apply TM.Model.Multistep.to_evstep
-            have hTortNTort : tort.cfg -[m]{1}->' ntort.cfg := by
-              simpa using TM.Model.Multistep.split_add tort.multistep ntort.multistep
-            have hHeirNHeir : heir.cfg -[m]{2}->' nheir.cfg := by
-              simpa [Nat.add_comm] using TM.Model.Multistep.split_add heir.multistep nheir.multistep
-            have hTortNHeir : tort.cfg -[m]{nth + 2}->' nheir.cfg := by
-              simpa [Nat.add_assoc] using TM.Model.Multistep.trans hnth hHeirNHeir
-            simpa [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc] using
-              TM.Model.Multistep.split_le hTortNHeir hTortNTort (by simp))
+          looperDecInner n ntort nheir (let ⟨_, h⟩ := hAdv; TM.Model.Multistep.to_evstep h)
   looperDecInner bound
     { cfg := default, multistep := .refl, multistepBase := .refl }
     { cfg := default, multistep := .refl, multistepBase := .refl }
