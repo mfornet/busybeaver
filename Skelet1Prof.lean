@@ -1336,97 +1336,39 @@ theorem reach (rest : List Lsym) :
   IO.FS.writeFile (segmentDir ++ s!"/S{blockId}.lean") segmentBody
   IO.println s!"wrote flat block {blockId}: checkpoints {first}..{stop - 1}, base {base}"
 
-unsafe def main (args : List String) : IO Unit := do
-  let mode := args[0]?.getD "profile"
-  match mode with
-  | "emitall" =>
-    let k := (args[1]?).bind (·.toNat?) |>.getD 4992
-    let dir := args[2]?.getD "Skelet1Cert"
-    emitallMode k dir
-  | "emitchain" =>
-    let count := (args[1]?).bind (·.toNat?) |>.getD 0
-    let blockSize := (args[2]?).bind (·.toNat?) |>.getD 100
-    let dir := args[3]?.getD "Skelet1Cert"
-    let packSize := (args[4]?).bind (·.toNat?) |>.getD 1
-    emitChainMode count blockSize packSize dir
-  | "emitanchors" =>
-    let count := (args[1]?).bind (·.toNat?) |>.getD 0
-    let blockSize := (args[2]?).bind (·.toNat?) |>.getD 200
-    let k := (args[3]?).bind (·.toNat?) |>.getD 1024
-    let dir := args[4]?.getD "Skelet1Cert"
-    emitAnchorsMode count blockSize k dir
-  | "emitchainanchored" =>
-    let count := (args[1]?).bind (·.toNat?) |>.getD 0
-    let blockSize := (args[2]?).bind (·.toNat?) |>.getD 200
-    let dir := args[3]?.getD "Skelet1Cert"
-    let packSize := (args[4]?).bind (·.toNat?) |>.getD 1
-    emitAnchoredChainMode count blockSize packSize dir
-  | "emitlocalanchors" =>
-    let count := (args[1]?).bind (·.toNat?) |>.getD 0
-    let blockSize := (args[2]?).bind (·.toNat?) |>.getD 200
-    let k := (args[3]?).bind (·.toNat?) |>.getD 1024
-    let dir := args[4]?.getD "Skelet1Cert"
-    emitLocalAnchorsMode count blockSize k dir
-  | "emitchainlocal" =>
-    let count := (args[1]?).bind (·.toNat?) |>.getD 0
-    let blockSize := (args[2]?).bind (·.toNat?) |>.getD 200
-    let dir := args[3]?.getD "Skelet1Cert"
-    let packSize := (args[4]?).bind (·.toNat?) |>.getD 1
-    emitLocalChainMode count blockSize packSize dir
-  | "emitflatblock" =>
-    let first := (args[1]?).bind (·.toNat?) |>.getD 0
-    let count := (args[2]?).bind (·.toNat?) |>.getD 100
-    let k := (args[3]?).bind (·.toNat?) |>.getD 1024
-    let blockId := (args[4]?).bind (·.toNat?) |>.getD 0
-    let dir := args[5]?.getD "Skelet1Cert"
-    let packSize := (args[6]?).bind (·.toNat?) |>.getD 4
-    emitFlatBlockMode first count k blockId packSize dir
-  | "pack" =>
-    let count := (args[1]?).bind (·.toNat?) |>.getD 0
-    let packSize := (args[2]?).bind (·.toNat?) |>.getD 8
-    let dir := args[3]?.getD "Skelet1Cert"
-    packMode count packSize dir
-  | "packrange" =>
-    let first := (args[1]?).bind (·.toNat?) |>.getD 0
-    let count := (args[2]?).bind (·.toNat?) |>.getD 0
-    let packSize := (args[3]?).bind (·.toNat?) |>.getD 4
-    let dir := args[4]?.getD "Skelet1Cert"
-    packRangeMode first count packSize dir
-  | "emitrange" =>
-    let first := (args[1]?).bind (·.toNat?) |>.getD 0
-    let count := (args[2]?).bind (·.toNat?) |>.getD 0
-    let k := (args[3]?).bind (·.toNat?) |>.getD 4992
-    let dir := args[4]?.getD "Skelet1Cert"
-    emitRangeMode first count k dir
-  | "emitcalh" =>
-    let at_ := (args[1]?).bind (·.toNat?) |>.getD 44000000
-    let k := (args[2]?).bind (·.toNat?) |>.getD 10048
-    let path := args[3]?.getD "/tmp/skelet1calh.lean"
-    emitcalhMode at_ k path
-  | "emitcal" =>
-    let at_ := (args[1]?).bind (·.toNat?) |>.getD 44000000
-    let k := (args[2]?).bind (·.toNat?) |>.getD 10000
-    let path := args[3]?.getD "/tmp/skelet1cal.lean"
-    emitcalMode at_ k path
-  | "alphabet" =>
-    let fuel := (args[1]?).bind (·.toNat?) |>.getD 88000000
-    alphabetMode fuel
-  | "dump" =>
-    let at_ := (args[1]?).bind (·.toNat?) |>.getD 40000000
-    let path := args[2]?.getD "/tmp/skelet1conf.txt"
-    dumpMode at_ path
-  | "trace" =>
-    let from_ := (args[1]?).bind (·.toNat?) |>.getD 0
-    let to_ := (args[2]?).bind (·.toNat?) |>.getD (from_ + 200)
-    traceMode 88000000 from_ to_
-  | "profile" =>
-    let fuel := (args[1]?).bind (·.toNat?) |>.getD 88000000
-    let report := (args[2]?).bind (·.toNat?) |>.getD 4000000
-    profileMode fuel report
-  | "intervals" => intervalsMode 88000000
-  | "interuni" =>
-    let fromUni := (args[1]?).bind (·.toNat?) |>.getD 100
-    let count := (args[2]?).bind (·.toNat?) |>.getD 2
-    interuniMode 88000000 fromUni count
-  | "unilen" => unilenMode 300000000
-  | _ => IO.println s!"unknown mode {mode}"
+private def natArg (args : List String) (i d : Nat) : Nat :=
+  (args[i]?).bind (·.toNat?) |>.getD d
+
+private def strArg (args : List String) (i : Nat) (d : String) : String :=
+  args[i]?.getD d
+
+private unsafe def dispatch (mode : String) (args : List String) : IO Unit :=
+  let n := natArg args
+  let s := strArg args
+  let modes : List (String × IO Unit) := [
+    ("emitall",           emitallMode (n 1 4992) (s 2 "Skelet1Cert")),
+    ("emitchain",         emitChainMode (n 1 0) (n 2 100) (n 4 1) (s 3 "Skelet1Cert")),
+    ("emitanchors",       emitAnchorsMode (n 1 0) (n 2 200) (n 3 1024) (s 4 "Skelet1Cert")),
+    ("emitchainanchored", emitAnchoredChainMode (n 1 0) (n 2 200) (n 4 1) (s 3 "Skelet1Cert")),
+    ("emitlocalanchors",  emitLocalAnchorsMode (n 1 0) (n 2 200) (n 3 1024) (s 4 "Skelet1Cert")),
+    ("emitchainlocal",    emitLocalChainMode (n 1 0) (n 2 200) (n 4 1) (s 3 "Skelet1Cert")),
+    ("emitflatblock",     emitFlatBlockMode (n 1 0) (n 2 100) (n 3 1024) (n 4 0) (n 6 4) (s 5 "Skelet1Cert")),
+    ("pack",              packMode (n 1 0) (n 2 8) (s 3 "Skelet1Cert")),
+    ("packrange",         packRangeMode (n 1 0) (n 2 0) (n 3 4) (s 4 "Skelet1Cert")),
+    ("emitrange",         emitRangeMode (n 1 0) (n 2 0) (n 3 4992) (s 4 "Skelet1Cert")),
+    ("emitcalh",          emitcalhMode (n 1 44000000) (n 2 10048) (s 3 "/tmp/skelet1calh.lean")),
+    ("emitcal",           emitcalMode (n 1 44000000) (n 2 10000) (s 3 "/tmp/skelet1cal.lean")),
+    ("alphabet",          alphabetMode (n 1 88000000)),
+    ("dump",              dumpMode (n 1 40000000) (s 2 "/tmp/skelet1conf.txt")),
+    ("trace",             let from_ := n 1 0; traceMode 88000000 from_ (n 2 (from_ + 200))),
+    ("profile",           profileMode (n 1 88000000) (n 2 4000000)),
+    ("intervals",         intervalsMode 88000000),
+    ("interuni",          interuniMode 88000000 (n 1 100) (n 2 2)),
+    ("unilen",            unilenMode 300000000)
+  ]
+  match modes.lookup mode with
+  | some action => action
+  | none => IO.println s!"unknown mode {mode}"
+
+unsafe def main (args : List String) : IO Unit :=
+  dispatch (strArg args 0 "profile") args
