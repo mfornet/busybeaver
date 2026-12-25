@@ -31,10 +31,6 @@ namespace Deciders.Skelet.Skelet1
 
 open Turing TM.Table
 
--- Each `sim1` step feeds the whole transition table to `simp only`; only the
--- enabled transition fires, so the rest are reported unused.  That is expected.
-set_option linter.unusedSimpArgs false
-
 /-- Skelet #1's transition table.  States `A=0, B=1, C=2, D=3, E=4`. -/
 abbrev M : Machine 4 1 := mach["1RB1RD_1LC0RC_1RA1LD_0RE0LB_---1RC"]
 
@@ -42,20 +38,20 @@ local notation "𝟙" => (1 : Symbol 1)
 local notation "𝟘" => (0 : Symbol 1)
 
 -- Transitions (A=0, B=1, C=2, D=3, E=4)
-lemma gA0 : M.get 0 0 = .next 1 .right 1 := by decide
-lemma gA1 : M.get 0 1 = .next 1 .right 3 := by decide
-lemma gB0 : M.get 1 0 = .next 1 .left 2 := by decide
-lemma gB1 : M.get 1 1 = .next 0 .right 2 := by decide
-lemma gC0 : M.get 2 0 = .next 1 .right 0 := by decide
-lemma gC1 : M.get 2 1 = .next 1 .left 3 := by decide
-lemma gD0 : M.get 3 0 = .next 0 .right 4 := by decide
-lemma gD1 : M.get 3 1 = .next 0 .left 1 := by decide
-lemma gE1 : M.get 4 1 = .next 1 .right 2 := by decide
+lemma gA0 : M.get 0 0 = .next 1 .right 1 := rfl
+lemma gA1 : M.get 0 1 = .next 1 .right 3 := rfl
+lemma gB0 : M.get 1 0 = .next 1 .left 2 := rfl
+lemma gB1 : M.get 1 1 = .next 0 .right 2 := rfl
+lemma gC0 : M.get 2 0 = .next 1 .right 0 := rfl
+lemma gC1 : M.get 2 1 = .next 1 .left 3 := rfl
+lemma gD0 : M.get 3 0 = .next 0 .right 4 := rfl
+lemma gD1 : M.get 3 1 = .next 0 .left 1 := rfl
+lemma gE1 : M.get 4 1 = .next 1 .right 2 := rfl
 -- blank-edge variants (head reads the `default` cell at a blank end)
-lemma gA0d : M.get 0 default = .next 1 .right 1 := by decide
-lemma gB0d : M.get 1 default = .next 1 .left 2 := by decide
-lemma gC0d : M.get 2 default = .next 1 .right 0 := by decide
-lemma gD0d : M.get 3 default = .next 0 .right 4 := by decide
+lemma gA0d : M.get 0 default = .next 1 .right 1 := rfl
+lemma gB0d : M.get 1 default = .next 1 .left 2 := rfl
+lemma gC0d : M.get 2 default = .next 1 .right 0 := rfl
+lemma gD0d : M.get 3 default = .next 0 .right 4 := rfl
 
 @[simp] lemma cons_zero_empty : ListBlank.cons (0 : Symbol 1) ∅ = ∅ := ListBlank.cons_default_empty
 
@@ -117,208 +113,496 @@ abbrev dR (l r : ListBlank (Symbol 1)) : Config 4 1 := ⟨0, Tape.mk' l r⟩
 abbrev dL (l r : ListBlank (Symbol 1)) : Config 4 1 :=
   headL 2 l (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 r))
 
-/-! ## `sim`: brute-force block-crossing tactic
+/-! ## Quotient-free symbolic block-crossing verifier
 
-Each `rule_*` lemma is a fixed finite computation: the head crosses a concrete
-block (with abstract tails `l`, `r` untouched except at the boundary).  `sim`
-repeatedly applies the unique enabled machine step — one alternative per
-transition, each using its pre-proven `g**` lemma so the direction and target are
-fixed and `first` backtracks cleanly on the non-matching ones.  The `*_mk'`
-variants (concrete `cons` on both sides) are preferred; the `step_left_head`
-variants fire only for the terminal left-step into the abstract left side,
-landing in `headL`/`dL` form.  `refl` closes when the target is reached. -/
-/-- One forward machine step, computed by `simp`.  `Machine.step` is reduced on
-the current (concrete-headed) `mk'` configuration: exactly the enabled transition
-`g**` fires and the tape `write`/`move` are evaluated, yielding `some next`; `rfl`
-pins the `EvStep` middle to `next`.  Costs nothing on the non-matching
-transitions (`simp` just doesn't rewrite), avoiding the quotient-`whnf` blowup of
-trying wrong step lemmas by unification. -/
-local macro "sim1" : tactic => `(tactic|
-  refine Machine.EvStep.step (by
-    simp only [Machine.step, Tape.mk'_head, ListBlank.head_cons, ListBlank.tail_cons,
-      ListBlank.head_empty, ListBlank.tail_empty, cons_zero_empty,
-      gA0, gA1, gB0, gB1, gC0, gC1, gD0, gD1, gE1, gA0d, gB0d, gC0d, gD0d,
-      Tape.write_mk', Tape.move_left_mk', Tape.move_right_mk']; rfl) ?_)
+Each `rule_*` lemma is a fixed finite computation over concrete prefixes `L, R`
+with abstract (or blank `∅`) tails `l, r`.  Instead of running `simp` per step,
+`SymState` simulates the finite prefix transition purely on lists and certifies
+each rule by a single `rfl`. -/
 
-/-- Step forward until the reached configuration matches the target.  `refl` is
-tried before each step so the search halts at *waypoint* targets whose head sits
-on a concrete block (`… |> P *> r`), not just at targets whose head reads the
-abstract tail.  The `refl` check compares two concrete `mk'` configurations, so a
-mismatch fails fast on the first differing cell (no quotient blowup). -/
-local macro "sim" : tactic => `(tactic|
-  repeat (first | exact Machine.EvStep.refl | sim1))
+private def stepFn : Label 4 → Symbol 1 → Stmt 4 1
+  | 0, 0 => .next 1 .right 1
+  | 0, 1 => .next 1 .right 3
+  | 1, 0 => .next 1 .left 2
+  | 1, 1 => .next 0 .right 2
+  | 2, 0 => .next 1 .right 0
+  | 2, 1 => .next 1 .left 3
+  | 3, 0 => .next 0 .right 4
+  | 3, 1 => .next 0 .left 1
+  | 4, 0 => .halt
+  | 4, 1 => .next 1 .right 2
 
-/-- Unfold blocks and directed configs into explicit `cons` chains for `sim`. -/
-local macro "unfoldBlocks" : tactic => `(tactic|
-  simp only [dL, dR, xB, DlB, DrB, C0B, C1B, C2B, C3B, PB,
-    F0B, F1B, F2B, F3B, G0B, G1B, G2B, run,
-    List.replicate, List.append_assoc, List.cons_append, List.nil_append,
-    ListBlank.append_cons, ListBlank.append_empty, cons_zero_empty, headL_cons, headL_empty])
+private lemma stepFn_eq : ∀ q a, stepFn q a = M.get q a := by decide
+
+private structure SymState where
+  state : Label 4
+  left : List (Symbol 1)
+  right : List (Symbol 1)
+  deriving DecidableEq
+
+private def SymState.toCfg (c : SymState) (l r : ListBlank (Symbol 1)) : Config 4 1 :=
+  ⟨c.state, Tape.mk' (c.left ++ l) (c.right ++ r)⟩
+
+private def SymState.norm (blankL blankR : Bool) (c : SymState) : SymState :=
+  ⟨c.state, if blankL then trimBlanks c.left else c.left,
+    if blankR then trimBlanks c.right else c.right⟩
+
+private lemma list_append_empty_eq_mk (L : List (Symbol 1)) :
+    L ++ (∅ : ListBlank (Symbol 1)) = ListBlank.mk L := by
+  induction L with
+  | nil => rfl
+  | cons a L ih => simp only [ListBlank.append_cons, ih]; rfl
+
+private lemma SymState.toCfg_norm (blankL blankR : Bool) (c : SymState)
+    {l r : ListBlank (Symbol 1)} (hl : blankL = true → l = ∅) (hr : blankR = true → r = ∅) :
+    (c.norm blankL blankR).toCfg l r = c.toCfg l r := by
+  rcases c with ⟨q, L, R⟩
+  simp only [SymState.norm, SymState.toCfg]
+  congr 1; congr 1
+  · cases blankL with
+    | false => rfl
+    | true => simpa [hl rfl, list_append_empty_eq_mk] using mk_trimBlanks L
+  · cases blankR with
+    | false => rfl
+    | true => simpa [hr rfl, list_append_empty_eq_mk] using mk_trimBlanks R
+
+private def SymState.stepAfterRead (blankL : Bool) (q : Label 4) (L : List (Symbol 1))
+    (a : Symbol 1) (R' : List (Symbol 1)) : Option SymState :=
+  match stepFn q a with
+  | .halt => none
+  | .next sym .right q' => some ⟨q', sym :: L, R'⟩
+  | .next sym .left q' =>
+      match L with
+      | b :: L' => some ⟨q', L', b :: sym :: R'⟩
+      | [] => if blankL then some ⟨q', [], 0 :: sym :: R'⟩ else none
+
+private def SymState.step (blankL blankR : Bool) (c : SymState) : Option SymState :=
+  match c.right with
+  | a :: R' => SymState.stepAfterRead blankL c.state c.left a R'
+  | [] => if blankR then SymState.stepAfterRead blankL c.state c.left 0 [] else none
+
+private lemma SymState.stepAfterRead_sound {blankL : Bool} {q : Label 4} {L : List (Symbol 1)}
+    {a : Symbol 1} {R' : List (Symbol 1)} {c' : SymState}
+    {l r : ListBlank (Symbol 1)} (hl : blankL = true → l = ∅)
+    (h : SymState.stepAfterRead blankL q L a R' = some c') :
+    (⟨q, Tape.mk' (L ++ l) (ListBlank.cons a (R' ++ r))⟩ : Config 4 1) -[M]-> c'.toCfg l r := by
+  simp only [SymState.stepAfterRead] at h
+  cases hget : stepFn q a with
+  | halt => rw [hget] at h; cases h
+  | next sym dir q' =>
+      rw [hget] at h
+      have hM : M.get q a = .next sym dir q' := (stepFn_eq q a).symm.trans hget
+      cases dir with
+      | right =>
+          cases h
+          exact step_right_mk' hM (L ++ l) (R' ++ r)
+      | left =>
+          cases L with
+          | cons b L' =>
+              cases h
+              exact step_left_mk' hM (L' ++ l) (R' ++ r)
+          | nil =>
+              cases blankL with
+              | false => cases h
+              | true =>
+                  cases h
+                  rw [hl rfl, ListBlank.append_empty]
+                  simpa [SymState.toCfg, ListBlank.append_cons, ListBlank.append_empty] using
+                    step_left_edge hM (R' ++ r)
+
+private lemma SymState.step_sound {blankL blankR : Bool} {c c' : SymState}
+    {l r : ListBlank (Symbol 1)} (hl : blankL = true → l = ∅) (hr : blankR = true → r = ∅)
+    (h : c.step blankL blankR = some c') :
+    c.toCfg l r -[M]-> c'.toCfg l r := by
+  rcases c with ⟨q, L, R⟩
+  simp only [SymState.step] at h
+  cases R with
+  | cons a R' => exact SymState.stepAfterRead_sound hl h
+  | nil =>
+      cases blankR with
+      | false => cases h
+      | true =>
+          simp only [↓reduceIte] at h
+          have h0 := SymState.stepAfterRead_sound (r := r) hl h
+          simpa [SymState.toCfg, hr rfl, ListBlank.append_empty, cons_zero_empty] using h0
+
+private def SymState.isStepToDL (blankR : Bool) (R' : List (Symbol 1)) (c : SymState) : Bool :=
+  match c.left with
+  | _ :: _ => false
+  | [] =>
+      match c.right with
+      | a :: R0 =>
+          match stepFn c.state a with
+          | .next sym .left 2 =>
+              if blankR then trimBlanks (sym :: R0) == trimBlanks (1 :: 0 :: R')
+              else (sym :: R0) == (1 :: 0 :: R')
+          | _ => false
+      | [] =>
+          if blankR then
+            match stepFn c.state 0 with
+            | .next sym .left 2 => trimBlanks [sym] == trimBlanks (1 :: 0 :: R')
+            | _ => false
+          else false
+
+private lemma SymState.isStepToDL_sound {blankR : Bool} {R' : List (Symbol 1)} {c : SymState}
+    {l r : ListBlank (Symbol 1)} (hr : blankR = true → r = ∅)
+    (h : c.isStepToDL blankR R' = true) :
+    c.toCfg l r -[M]-> dL l (R' ++ r) := by
+  rcases c with ⟨q, L, R⟩
+  cases L with
+  | cons _ _ => simp [SymState.isStepToDL] at h
+  | nil =>
+      have hfin : ∀ (a : Symbol 1) (R0 : List (Symbol 1)),
+          R ++ r = ListBlank.cons a (R0 ++ r) →
+          (match stepFn q a with
+           | .next sym .left 2 =>
+               if blankR then trimBlanks (sym :: R0) == trimBlanks (1 :: 0 :: R')
+               else (sym :: R0) == (1 :: 0 :: R')
+           | _ => false) = true →
+          (⟨q, Tape.mk' l (R ++ r)⟩ : Config 4 1) -[M]-> dL l (R' ++ r) := by
+        intro a R0 hR hm
+        rw [hR]
+        cases hget : stepFn q a with
+        | halt => rw [hget] at hm; simp at hm
+        | next sym dir q' =>
+            rw [hget] at hm
+            cases dir with
+            | right => simp at hm
+            | left =>
+                match q', hm with
+                | ⟨2, _⟩, hm =>
+                    have hM : M.get q a = .next sym .left 2 := (stepFn_eq q a).symm.trans hget
+                    have hstep := step_left_head hM l (R0 ++ r)
+                    have hReq : ListBlank.cons sym (R0 ++ r) = ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (R' ++ r)) := by
+                      cases blankR with
+                      | false =>
+                          have heq : sym :: R0 = 1 :: 0 :: R' := by simpa using hm
+                          change (sym :: R0) ++ r = (1 :: 0 :: R') ++ r
+                          rw [heq]
+                      | true =>
+                          have heq : trimBlanks (sym :: R0) = trimBlanks (1 :: 0 :: R') := by simpa using hm
+                          rw [hr rfl]
+                          change (sym :: R0) ++ (∅ : ListBlank (Symbol 1)) =
+                            (1 :: 0 :: R') ++ (∅ : ListBlank (Symbol 1))
+                          rw [list_append_empty_eq_mk, list_append_empty_eq_mk, ← mk_trimBlanks,
+                            ← mk_trimBlanks (1 :: 0 :: R'), heq]
+                    rwa [hReq] at hstep
+                | ⟨0, _⟩, hm | ⟨1, _⟩, hm | ⟨3, _⟩, hm | ⟨4, _⟩, hm => simp at hm
+      cases R with
+      | cons a R0 => exact hfin a R0 rfl h
+      | nil =>
+          cases blankR with
+          | false => simp [SymState.isStepToDL] at h
+          | true =>
+              exact hfin 0 [] (by rw [hr rfl]; exact cons_zero_empty.symm) h
+
+private def SymState.stepUntilR (blankL blankR : Bool) (target : SymState) :
+    ℕ → SymState → Option SymState
+  | 0, c =>
+      if c.norm blankL blankR == target.norm blankL blankR then some c
+      else c.step blankL blankR
+  | k + 1, c =>
+      (stepUntilR blankL blankR target k c).bind (stepUntilR blankL blankR target k)
+
+private lemma SymState.stepUntilR_sound {blankL blankR : Bool} {target : SymState}
+    {l r : ListBlank (Symbol 1)} (hl : blankL = true → l = ∅) (hr : blankR = true → r = ∅) :
+    ∀ (k : ℕ) {c c' : SymState}, SymState.stepUntilR blankL blankR target k c = some c' →
+      c.toCfg l r -[M]->* c'.toCfg l r
+  | 0, c, c', h => by
+      simp only [SymState.stepUntilR] at h
+      split at h
+      · cases h; exact Machine.EvStep.refl
+      · exact Machine.EvStep.step (SymState.step_sound hl hr h) Machine.EvStep.refl
+  | k + 1, c, c', h => by
+      simp only [SymState.stepUntilR, Option.bind_eq_some_iff] at h
+      obtain ⟨cm, h1, h2⟩ := h
+      exact (stepUntilR_sound hl hr k h1).trans (stepUntilR_sound hl hr k h2)
+
+private def SymState.reachR (blankL blankR : Bool) (target : SymState) (k : ℕ) (c : SymState) :
+    Bool :=
+  match SymState.stepUntilR blankL blankR target k c with
+  | some c' => c'.norm blankL blankR == target.norm blankL blankR
+  | none => false
+
+private lemma SymState.reachR_sound {blankL blankR : Bool} {target : SymState}
+    {l r : ListBlank (Symbol 1)} (hl : blankL = true → l = ∅) (hr : blankR = true → r = ∅)
+    (k : ℕ) {c : SymState} (h : SymState.reachR blankL blankR target k c = true) :
+    c.toCfg l r -[M]->* target.toCfg l r := by
+  simp only [SymState.reachR] at h
+  cases hs : SymState.stepUntilR blankL blankR target k c with
+  | none => rw [hs] at h; cases h
+  | some c' =>
+      rw [hs] at h
+      have heq : c'.norm blankL blankR = target.norm blankL blankR := by simpa using h
+      have hcfg : c'.toCfg l r = target.toCfg l r := by
+        rw [← SymState.toCfg_norm blankL blankR c' hl hr,
+            ← SymState.toCfg_norm blankL blankR target hl hr, heq]
+      rw [← hcfg]
+      exact SymState.stepUntilR_sound hl hr k hs
+
+private def SymState.stepUntilL (blankL blankR : Bool) (R' : List (Symbol 1)) :
+    ℕ → SymState → Option (Option SymState)
+  | 0, c =>
+      if c.isStepToDL blankR R' then some none
+      else (c.step blankL blankR).map some
+  | k + 1, c =>
+      match stepUntilL blankL blankR R' k c with
+      | some none => some none
+      | some (some c') => stepUntilL blankL blankR R' k c'
+      | none => none
+
+private lemma SymState.stepUntilL_sound {blankL blankR : Bool} {R' : List (Symbol 1)}
+    {l r : ListBlank (Symbol 1)} (hl : blankL = true → l = ∅) (hr : blankR = true → r = ∅) :
+    ∀ (k : ℕ) {c : SymState} {res : Option SymState},
+      SymState.stepUntilL blankL blankR R' k c = some res →
+      match res with
+      | none => c.toCfg l r -[M]->* dL l (R' ++ r)
+      | some c' => c.toCfg l r -[M]->* c'.toCfg l r
+  | 0, c, res, h => by
+      simp only [SymState.stepUntilL] at h
+      split at h
+      · rename_i hdl
+        cases h
+        exact Machine.EvStep.step (SymState.isStepToDL_sound hr hdl) Machine.EvStep.refl
+      · rw [Option.map_eq_some_iff] at h
+        obtain ⟨c', hs, rfl⟩ := h
+        exact Machine.EvStep.step (SymState.step_sound hl hr hs) Machine.EvStep.refl
+  | k + 1, c, res, h => by
+      simp only [SymState.stepUntilL] at h
+      cases h1 : SymState.stepUntilL blankL blankR R' k c with
+      | none => rw [h1] at h; cases h
+      | some mid =>
+          rw [h1] at h
+          cases mid with
+          | none =>
+              cases h
+              exact stepUntilL_sound hl hr k h1
+          | some cm =>
+              have hm : c.toCfg l r -[M]->* cm.toCfg l r := stepUntilL_sound hl hr k h1
+              have h2 := stepUntilL_sound hl hr k h
+              cases res with
+              | none => exact hm.trans h2
+              | some c' => exact hm.trans h2
+
+private def SymState.reachL (blankL blankR : Bool) (R' : List (Symbol 1)) (k : ℕ) (c : SymState) :
+    Bool :=
+  match SymState.stepUntilL blankL blankR R' k c with
+  | some none => true
+  | _ => false
+
+private lemma SymState.reachL_sound {blankL blankR : Bool} {R' : List (Symbol 1)}
+    {l r : ListBlank (Symbol 1)} (hl : blankL = true → l = ∅) (hr : blankR = true → r = ∅)
+    (k : ℕ) {c : SymState} (h : SymState.reachL blankL blankR R' k c = true) :
+    c.toCfg l r -[M]->* dL l (R' ++ r) := by
+  simp only [SymState.reachL] at h
+  cases hs : SymState.stepUntilL blankL blankR R' k c with
+  | none => rw [hs] at h; cases h
+  | some res =>
+      rw [hs] at h
+      cases res with
+      | none => exact SymState.stepUntilL_sound hl hr k hs
+      | some _ => cases h
+
+private lemma sym_dR_dR (L R L' R' : List (Symbol 1)) (l r : ListBlank (Symbol 1))
+    (h : SymState.reachR false false ⟨0, L', R'⟩ 8 ⟨0, L, R⟩ = true) :
+    dR (L ++ l) (R ++ r) -[M]->* dR (L' ++ l) (R' ++ r) :=
+  SymState.reachR_sound (blankL := false) (blankR := false) (by simp) (by simp) 8 h
+
+private lemma sym_dR_dL (L R R' : List (Symbol 1)) (l r : ListBlank (Symbol 1))
+    (h : SymState.reachL false false R' 8 ⟨0, L, R⟩ = true) :
+    dR (L ++ l) (R ++ r) -[M]->* dL l (R' ++ r) :=
+  SymState.reachL_sound (blankL := false) (blankR := false) (by simp) (by simp) 8 h
+
+private lemma sym_dL_dL (L R' : List (Symbol 1)) (l r : ListBlank (Symbol 1))
+    (h : (match L with
+      | a :: L0 => SymState.reachL false false R' 8 ⟨2, L0, [a, 1, 0]⟩
+      | [] => false) = true) :
+    dL (L ++ l) r -[M]->* dL l (R' ++ r) := by
+  cases L with
+  | nil => cases h
+  | cons a L0 =>
+      simpa only [SymState.toCfg, dL, ListBlank.append_cons, ListBlank.append_empty, headL_cons] using
+        SymState.reachL_sound (blankL := false) (blankR := false) (R' := R') (l := l) (r := r)
+          (c := ⟨2, L0, [a, 1, 0]⟩) (by simp) (by simp) 8 h
+
+private lemma sym_dL_dR (L L' R' : List (Symbol 1)) (l r : ListBlank (Symbol 1))
+    (h : (match L with
+      | a :: L0 => SymState.reachR false false ⟨0, L', R'⟩ 8 ⟨2, L0, [a, 1, 0]⟩
+      | [] => false) = true) :
+    dL (L ++ l) r -[M]->* dR (L' ++ l) (R' ++ r) := by
+  cases L with
+  | nil => cases h
+  | cons a L0 =>
+      simpa only [SymState.toCfg, dL, ListBlank.append_cons, ListBlank.append_empty, headL_cons] using
+        SymState.reachR_sound (blankL := false) (blankR := false) (target := ⟨0, L', R'⟩)
+          (l := l) (r := r) (c := ⟨2, L0, [a, 1, 0]⟩) (by simp) (by simp) 8 h
 
 /-! ## Shift rules
 
-The local step rules (Coq `rule_*`), each a bounded block-crossing. -/
+The local step rules (Coq `rule_*`), each verified in one `rfl` via `SymState`. -/
 
 /-- Coq `rule_x_left`: `l <* x <| r -->* l <| x *> r`. -/
 lemma rule_x_left (l r : ListBlank (Symbol 1)) :
-    dL (xB ++ l) r -[M]->* dL l (xB ++ r) := by
-  unfoldBlocks; sim
+    dL (xB ++ l) r -[M]->* dL l (xB ++ r) :=
+  sym_dL_dL xB xB l r rfl
 
 /-- Coq `rule_D_left`: `l <* Dl <| r -->* l <| Dr *> r`. -/
 lemma rule_D_left (l r : ListBlank (Symbol 1)) :
-    dL (DlB ++ l) r -[M]->* dL l (DrB ++ r) := by
-  unfoldBlocks; sim
+    dL (DlB ++ l) r -[M]->* dL l (DrB ++ r) :=
+  sym_dL_dL DlB DrB l r rfl
 
 /-- Coq `rule_C_left`: `l <* C <| r -->* l <| C *> r`. -/
 lemma rule_C_left (l r : ListBlank (Symbol 1)) :
-    dL (C3B ++ l) r -[M]->* dL l (C3B ++ r) := by
-  unfoldBlocks; sim
+    dL (C3B ++ l) r -[M]->* dL l (C3B ++ r) :=
+  sym_dL_dL C3B C3B l r rfl
 
 /-- Coq `rule_x_right`: `l |> x *> r -->* l <* x |> r`. -/
 lemma rule_x_right (l r : ListBlank (Symbol 1)) :
-    dR l (xB ++ r) -[M]->* dR (xB ++ l) r := by
-  unfoldBlocks; sim
+    dR l (xB ++ r) -[M]->* dR (xB ++ l) r :=
+  sym_dR_dR [] xB xB [] l r rfl
 
 /-- Coq `rule_D_right`: `l |> Dr *> r -->* l <* Dl |> r`. -/
 lemma rule_D_right (l r : ListBlank (Symbol 1)) :
-    dR l (DrB ++ r) -[M]->* dR (DlB ++ l) r := by
-  unfoldBlocks; sim
+    dR l (DrB ++ r) -[M]->* dR (DlB ++ l) r :=
+  sym_dR_dR [] DrB DlB [] l r rfl
 
 /-- Coq `rule_C30`: `l <* x |> C *> r -->* l <* C0 |> r`. -/
 lemma rule_C30 (l r : ListBlank (Symbol 1)) :
-    dR (xB ++ l) (C3B ++ r) -[M]->* dR (C0B ++ l) r := by
-  unfoldBlocks; sim
+    dR (xB ++ l) (C3B ++ r) -[M]->* dR (C0B ++ l) r :=
+  sym_dR_dR xB C3B C0B [] l r rfl
 
 /-- Coq `rule_C01`: `l <* C0 <| r -->* l <* C1 <* x |> r`. -/
 lemma rule_C01 (l r : ListBlank (Symbol 1)) :
-    dL (C0B ++ l) r -[M]->* dR (xB ++ C1B ++ l) r := by
-  unfoldBlocks; sim
+    dL (C0B ++ l) r -[M]->* dR (xB ++ C1B ++ l) r :=
+  sym_dL_dR C0B (xB ++ C1B) [] l r rfl
 
 /-- Coq `rule_C12`: `l <* C1 <| r -->* l <* C2 |> r`. -/
 lemma rule_C12 (l r : ListBlank (Symbol 1)) :
-    dL (C1B ++ l) r -[M]->* dR (C2B ++ l) r := by
-  unfoldBlocks; sim
+    dL (C1B ++ l) r -[M]->* dR (C2B ++ l) r :=
+  sym_dL_dR C1B C2B [] l r rfl
 
 /-- Coq `rule_C23`: `l <* C2 <| r -->* l <* C <* x |> r`. -/
 lemma rule_C23 (l r : ListBlank (Symbol 1)) :
-    dL (C2B ++ l) r -[M]->* dR (xB ++ C3B ++ l) r := by
-  unfoldBlocks; sim
+    dL (C2B ++ l) r -[M]->* dR (xB ++ C3B ++ l) r :=
+  sym_dL_dR C2B (xB ++ C3B) [] l r rfl
 
 /-- Coq `rule_DC`: `l <* Dl |> C *> r -->* l <* P <* x |> r`. -/
 lemma rule_DC (l r : ListBlank (Symbol 1)) :
-    dR (DlB ++ l) (C3B ++ r) -[M]->* dR (xB ++ PB ++ l) r := by
-  unfoldBlocks; sim
+    dR (DlB ++ l) (C3B ++ r) -[M]->* dR (xB ++ PB ++ l) r :=
+  sym_dR_dR DlB C3B (xB ++ PB) [] l r rfl
 
 /-- Coq `rule_C2_C`: `l <* C2 |> C *> r -->* l <* F0 |> r`. -/
 lemma rule_C2_C (l r : ListBlank (Symbol 1)) :
-    dR (C2B ++ l) (C3B ++ r) -[M]->* dR (F0B ++ l) r := by
-  unfoldBlocks; sim
+    dR (C2B ++ l) (C3B ++ r) -[M]->* dR (F0B ++ l) r :=
+  sym_dR_dR C2B C3B F0B [] l r rfl
 
 /-- Coq `rule_F0`: `l <* F0 <| r -->* l <* F1 <* x |> r`. -/
 lemma rule_F0 (l r : ListBlank (Symbol 1)) :
-    dL (F0B ++ l) r -[M]->* dR (xB ++ F1B ++ l) r := by
-  unfoldBlocks; sim
+    dL (F0B ++ l) r -[M]->* dR (xB ++ F1B ++ l) r :=
+  sym_dL_dR F0B (xB ++ F1B) [] l r rfl
 
 /-- Coq `rule_F1`: `l <* F1 <| r -->* l <* F2 |> r`. -/
 lemma rule_F1 (l r : ListBlank (Symbol 1)) :
-    dL (F1B ++ l) r -[M]->* dR (F2B ++ l) r := by
-  unfoldBlocks; sim
+    dL (F1B ++ l) r -[M]->* dR (F2B ++ l) r :=
+  sym_dL_dR F1B F2B [] l r rfl
 
 /-- Coq `rule_F2`: `l <* F2 <| r -->* l <* F3 <* x |> r`. -/
 lemma rule_F2 (l r : ListBlank (Symbol 1)) :
-    dL (F2B ++ l) r -[M]->* dR (xB ++ F3B ++ l) r := by
-  unfoldBlocks; sim
+    dL (F2B ++ l) r -[M]->* dR (xB ++ F3B ++ l) r :=
+  sym_dL_dR F2B (xB ++ F3B) [] l r rfl
 
 /-- Coq `rule_F3`: `l <* x <* F3 <| r -->* l <* P <* C1 <* Dl |> r`. -/
 lemma rule_F3 (l r : ListBlank (Symbol 1)) :
-    dL (F3B ++ xB ++ l) r -[M]->* dR (DlB ++ C1B ++ PB ++ l) r := by
-  unfoldBlocks; sim
+    dL (F3B ++ xB ++ l) r -[M]->* dR (DlB ++ C1B ++ PB ++ l) r :=
+  sym_dL_dR (F3B ++ xB) (DlB ++ C1B ++ PB) [] l r rfl
 
 /-- Coq `rule_C03`: `l <* C0 |> C *> r -->* l <* G0 |> r`. -/
 lemma rule_C03 (l r : ListBlank (Symbol 1)) :
-    dR (C0B ++ l) (C3B ++ r) -[M]->* dR (G0B ++ l) r := by
-  unfoldBlocks; sim
+    dR (C0B ++ l) (C3B ++ r) -[M]->* dR (G0B ++ l) r :=
+  sym_dR_dR C0B C3B G0B [] l r rfl
 
 /-- Coq `rule_G0`: `l <* G0 <| r -->* l <* G1 <* x |> r`. -/
 lemma rule_G0 (l r : ListBlank (Symbol 1)) :
-    dL (G0B ++ l) r -[M]->* dR (xB ++ G1B ++ l) r := by
-  unfoldBlocks; sim
+    dL (G0B ++ l) r -[M]->* dR (xB ++ G1B ++ l) r :=
+  sym_dL_dR G0B (xB ++ G1B) [] l r rfl
 
 /-- Coq `rule_G1`: `l <* G1 <| r -->* l <* G2 |> r`. -/
 lemma rule_G1 (l r : ListBlank (Symbol 1)) :
-    dL (G1B ++ l) r -[M]->* dR (G2B ++ l) r := by
-  unfoldBlocks; sim
+    dL (G1B ++ l) r -[M]->* dR (G2B ++ l) r :=
+  sym_dL_dR G1B G2B [] l r rfl
 
 /-- Coq `rule_G2`: `l <* G2 <| r -->* l <* P <* Dl <* x |> r`. -/
 lemma rule_G2 (l r : ListBlank (Symbol 1)) :
-    dL (G2B ++ l) r -[M]->* dR (xB ++ DlB ++ PB ++ l) r := by
-  unfoldBlocks; sim
+    dL (G2B ++ l) r -[M]->* dR (xB ++ DlB ++ PB ++ l) r :=
+  sym_dL_dR G2B (xB ++ DlB ++ PB) [] l r rfl
 
 /-- Coq `rule_P_left`: `l <* P <| r -->* l <| P *> r`. -/
 lemma rule_P_left (l r : ListBlank (Symbol 1)) :
-    dL (PB ++ l) r -[M]->* dL l (PB ++ r) := by
-  unfoldBlocks; sim
+    dL (PB ++ l) r -[M]->* dL l (PB ++ r) :=
+  sym_dL_dL PB PB l r rfl
 
 /-- Coq `rule_P_P`: `l |> P *> P *> r -->* l <* x |> r`. -/
 lemma rule_P_P (l r : ListBlank (Symbol 1)) :
-    dR l (PB ++ PB ++ r) -[M]->* dR (xB ++ l) r := by
-  unfoldBlocks; sim
+    dR l (PB ++ PB ++ r) -[M]->* dR (xB ++ l) r :=
+  sym_dR_dR [] (PB ++ PB) xB [] l r rfl
 
 /-- Coq `rule_P_x`: `l |> P *> x *> r -->* l <* x |> P *> r`. -/
 lemma rule_P_x (l r : ListBlank (Symbol 1)) :
-    dR l (PB ++ xB ++ r) -[M]->* dR (xB ++ l) (PB ++ r) := by
-  unfoldBlocks; sim
+    dR l (PB ++ xB ++ r) -[M]->* dR (xB ++ l) (PB ++ r) :=
+  sym_dR_dR [] (PB ++ xB) xB PB l r rfl
 
 /-- Coq `rule_P_Dx`: `l |> P *> Dr *> x *> r -->* l <* C1 <* Dl |> P *> r`. -/
 lemma rule_P_Dx (l r : ListBlank (Symbol 1)) :
-    dR l (PB ++ DrB ++ xB ++ r) -[M]->* dR (DlB ++ C1B ++ l) (PB ++ r) := by
-  unfoldBlocks; sim
+    dR l (PB ++ DrB ++ xB ++ r) -[M]->* dR (DlB ++ C1B ++ l) (PB ++ r) :=
+  sym_dR_dR [] (PB ++ DrB ++ xB) (DlB ++ C1B) PB l r rfl
 
 /-- Coq `rule_P_Cx`: `l |> P *> C *> x *> r -->* l <| P *> Dr *> P *> r`. -/
 lemma rule_P_Cx (l r : ListBlank (Symbol 1)) :
-    dR l (PB ++ C3B ++ xB ++ r) -[M]->* dL l (PB ++ DrB ++ PB ++ r) := by
-  unfoldBlocks; sim
+    dR l (PB ++ C3B ++ xB ++ r) -[M]->* dL l (PB ++ DrB ++ PB ++ r) :=
+  sym_dR_dL [] (PB ++ C3B ++ xB) (PB ++ DrB ++ PB) l r rfl
 
 /-- Coq `rule_P_DP`: `l |> P *> Dr *> P *> r -->* l <* C1 <* Dl |> r`. -/
 lemma rule_P_DP (l r : ListBlank (Symbol 1)) :
-    dR l (PB ++ DrB ++ PB ++ r) -[M]->* dR (DlB ++ C1B ++ l) r := by
-  unfoldBlocks; sim
+    dR l (PB ++ DrB ++ PB ++ r) -[M]->* dR (DlB ++ C1B ++ l) r :=
+  sym_dR_dR [] (PB ++ DrB ++ PB) (DlB ++ C1B) [] l r rfl
 
 /-- Coq `rule_P_DDx`: `l |> P *> Dr *> Dr *> x *> r -->* l <* C2 <* C1 <* Dl |> r`. -/
 lemma rule_P_DDx (l r : ListBlank (Symbol 1)) :
-    dR l (PB ++ DrB ++ DrB ++ xB ++ r) -[M]->* dR (DlB ++ C1B ++ C2B ++ l) r := by
-  unfoldBlocks; sim
+    dR l (PB ++ DrB ++ DrB ++ xB ++ r) -[M]->* dR (DlB ++ C1B ++ C2B ++ l) r :=
+  sym_dR_dR [] (PB ++ DrB ++ DrB ++ xB) (DlB ++ C1B ++ C2B) [] l r rfl
 
 /-- Coq `rule_P_DCx`: `l |> P *> Dr *> C *> x *> r -->* l <* G1 <* Dl |> P *> r`. -/
 lemma rule_P_DCx (l r : ListBlank (Symbol 1)) :
-    dR l (PB ++ DrB ++ C3B ++ xB ++ r) -[M]->* dR (DlB ++ G1B ++ l) (PB ++ r) := by
-  unfoldBlocks; sim
+    dR l (PB ++ DrB ++ C3B ++ xB ++ r) -[M]->* dR (DlB ++ G1B ++ l) (PB ++ r) :=
+  sym_dR_dR [] (PB ++ DrB ++ C3B ++ xB) (DlB ++ G1B) PB l r rfl
 
-/-! ## Boundary rules
-
-At the blank tape ends `R = L = const 0 = ∅`.  A trailing `0` of a block merges
-with the blank (`cons 0 ∅ = ∅`), so `sim1` reads the blank via the `g**d`
-transition variants. -/
+/-! ## Boundary rules -/
 
 /-- Coq `rule_xR`: `l <* x |> R -->* l <| C *> x *> P *> R`  (`R = ∅`). -/
 lemma rule_xR (l : ListBlank (Symbol 1)) :
-    dR (xB ++ l) ∅ -[M]->* dL l (C3B ++ xB ++ PB ++ (∅ : ListBlank (Symbol 1))) := by
-  unfoldBlocks; sim
+    dR (xB ++ l) ∅ -[M]->* dL l (C3B ++ xB ++ PB ++ (∅ : ListBlank (Symbol 1))) :=
+  SymState.reachL_sound (blankL := false) (blankR := true) (c := ⟨0, xB, []⟩)
+    (R' := C3B ++ xB ++ PB) (by simp) (fun _ => rfl) 8 rfl
 
 /-- Coq `rule_DR`: `l <* Dl |> R -->* l <| x *> R`  (`R = ∅`). -/
 lemma rule_DR (l : ListBlank (Symbol 1)) :
-    dR (DlB ++ l) ∅ -[M]->* dL l (xB ++ (∅ : ListBlank (Symbol 1))) := by
-  unfoldBlocks; sim
+    dR (DlB ++ l) ∅ -[M]->* dL l (xB ++ (∅ : ListBlank (Symbol 1))) :=
+  SymState.reachL_sound (blankL := false) (blankR := true) (c := ⟨0, DlB, []⟩)
+    (R' := xB) (by simp) (fun _ => rfl) 8 rfl
 
 /-- Coq `rule_L`: `L <| C *> x *> r -->* L <* C1 <* Dl |> P *> r`  (`L = ∅`). -/
 lemma rule_L (r : ListBlank (Symbol 1)) :
     dL ∅ (C3B ++ xB ++ r) -[M]->* dR (DlB ++ C1B ++ (∅ : ListBlank (Symbol 1))) (PB ++ r) := by
-  unfoldBlocks; sim
+  simpa only [SymState.toCfg, dL, ListBlank.append_empty, headL_empty, ListBlank.append_cons] using
+    SymState.reachR_sound (blankL := true) (blankR := false) (l := ∅) (r := r)
+      (c := ⟨2, [], default :: 1 :: 0 :: (C3B ++ xB)⟩) (target := ⟨0, DlB ++ C1B, PB⟩)
+      (fun _ => rfl) (by simp) 8 rfl
 
 /-- Coq `rule_P_R`: `l |> P *> R -->* l <| P *> R`  (`R = ∅`). -/
 lemma rule_P_R (l : ListBlank (Symbol 1)) :
-    dR l (PB ++ (∅ : ListBlank (Symbol 1))) -[M]->* dL l (PB ++ (∅ : ListBlank (Symbol 1))) := by
-  unfoldBlocks; sim
+    dR l (PB ++ (∅ : ListBlank (Symbol 1))) -[M]->* dL l (PB ++ (∅ : ListBlank (Symbol 1))) :=
+  SymState.reachL_sound (blankL := false) (blankR := true) (c := ⟨0, [], PB⟩)
+    (R' := PB) (by simp) (fun _ => rfl) 8 rfl
 
 /-! ## Iterated shift rules
 
@@ -498,7 +782,7 @@ lemma rule_P_Dxn (m : ℕ) (l r : ListBlank (Symbol 1)) :
     dR l (PB ++ (DrB ++ (blkPow xB (m + 1) ++ r))) -[M]->*
       dR (blkPow xB m ++ (DlB ++ C1B ++ l)) (PB ++ r) := by
   rw [blkPow_succ]
-  simp only [List.append_assoc, ListBlank.append_assoc']
+  simp only [ListBlank.append_assoc']
   refine (rule_P_Dx l (blkPow xB m ++ r)).trans ?_
   exact rule_P_xn m (DlB ++ C1B ++ l) r
 
@@ -523,7 +807,7 @@ lemma rule_P_DG (l r : ListBlank (Symbol 1)) :
   refine (rule_P_Dxn 1537 _ _).trans ?_
   -- re-associate the `Dl ++ C1 ++ …` deposits to match Hl's right-nesting so the
   -- final `refl` is syntactic (not a whole-term defeq over the big block powers)
-  simp only [List.append_assoc, ListBlank.append_assoc']
+  simp only [ListBlank.append_assoc']
   exact Machine.EvStep.refl
 
 /-- `rule_P_DG` with the tape appends right-associated, for chaining in `rule_P_DGn`. -/
@@ -804,7 +1088,7 @@ lemma rule_xR' (n : ℕ) (l : ListBlank (Symbol 1)) :
 lemma rule_C30' (n : ℕ) (l r : ListBlank (Symbol 1)) :
     dR (blkPow xB (n + 1) ++ l) (C3B ++ r) -[M]->* dR (C0B ++ (blkPow xB n ++ l)) r := by
   have hb := rule_C30 (blkPow xB n ++ l) r
-  simp only [blkPow_succ, List.append_assoc, ListBlank.append_assoc'] at hb ⊢
+  simp only [blkPow_succ, ListBlank.append_assoc'] at hb ⊢
   exact hb
 
 lemma rule_P_Dx' (n : ℕ) (l r : ListBlank (Symbol 1)) :
@@ -869,7 +1153,7 @@ lemma simple_step_spec {c c' : SConf} (h : simpleStep c = some c') :
          -- the guarded mid-sequence cases: match the `lift` form via the primed
          -- rules (right-associated, count `n+1` folded)
          simp only [SConf.lift, liftLeft, liftRight, Lsym.block, Rsym.block,
-           lift_lxs, lift_rxs, blkPow_one, blkPow_zero, List.append_nil]
+           lift_lxs, lift_rxs, blkPow_one]
          first
            | exact rule_xR' _ _   | exact rule_C30' _ _ _
            | exact rule_P_Dx' _ _ _ | exact rule_F3' _ _ _)
@@ -1910,75 +2194,108 @@ local macro "hetLiftSimp" : tactic => `(tactic|
     lift_lxs, lift_rxs, lift_Fls, lift_Gls, lift_Grs, lift_Hls,
     blkPow_succ, blkPow_zero, blkPow_one, List.append_nil])
 
-/-- Normalize the rewritten goal and dispatch the matching shift rule. -/
-local macro "hetDispatch" : tactic => `(tactic|
+/-- Normalize the rewritten goal and dispatch the matching `.right` shift rule. -/
+local macro "hetDispatchR" : tactic => `(tactic|
+  (try simp only [lift_lxs, lift_rxs, lift_Fls, lift_Gls, lift_Grs, lift_Hls,
+     HN.subst_pure, HN.subst_het, blkPow_zero, blkPow_one, List.append_nil]
+   try simp only [List.append_assoc, ListBlank.append_assoc']
+   first
+   | (with_reducible first
+    | exact rule_x_right _ _       | exact rule_D_right _ _       | exact rule_C30 _ _
+    | exact rule_DC _ _            | exact rule_C2_C _ _          | exact rule_C03 _ _
+    | exact rule_P_P _ _           | exact rule_P_x _ _           | exact rule_P_Dx _ _
+    | exact rule_P_Cx _ _          | exact rule_P_DP _ _          | exact rule_P_DDx _ _
+    | exact rule_P_DCx _ _         | exact rule_xR _              | exact rule_DR _
+    | exact rule_P_R _             | exact rule_xn_right _ _ _    | exact rule_P_xn _ _ _
+    | exact rule_Gn_right _ _ _    | exact rule_P_DGn _ _ _
+    | exact rule_xR' _ _           | exact rule_C30' _ _ _        | exact rule_P_Dx' _ _ _)
+   | (simp only [← List.append_assoc, ← ListBlank.append_assoc']
+      with_reducible first
+       | exact rule_x_right _ _       | exact rule_D_right _ _       | exact rule_C30 _ _
+       | exact rule_DC _ _            | exact rule_C2_C _ _          | exact rule_C03 _ _
+       | exact rule_P_P _ _           | exact rule_P_x _ _           | exact rule_P_Dx _ _
+       | exact rule_P_Cx _ _          | exact rule_P_DP _ _          | exact rule_P_DDx _ _
+       | exact rule_P_DCx _ _         | exact rule_xR _              | exact rule_DR _
+       | exact rule_P_R _             | exact rule_xn_right _ _ _    | exact rule_P_xn _ _ _
+       | exact rule_Gn_right _ _ _    | exact rule_P_DGn _ _ _
+       | exact rule_xR' _ _           | exact rule_C30' _ _ _        | exact rule_P_Dx' _ _ _)))
+
+/-- Normalize the rewritten goal and dispatch the matching `.left` shift rule. -/
+local macro "hetDispatchL" : tactic => `(tactic|
   (try simp only [lift_lxs, lift_rxs, lift_Fls, lift_Gls, lift_Grs, lift_Hls,
      HN.subst_pure, HN.subst_het, blkPow_zero, blkPow_one, List.append_nil]
    try simp only [List.append_assoc, ListBlank.append_assoc']
    first
    | (with_reducible first
     | exact rule_x_left _ _        | exact rule_D_left _ _        | exact rule_C_left _ _
-    | exact rule_x_right _ _       | exact rule_D_right _ _       | exact rule_C30 _ _
     | exact rule_C01 _ _           | exact rule_C12 _ _           | exact rule_C23 _ _
-    | exact rule_DC _ _            | exact rule_C2_C _ _          | exact rule_F0 _ _
-    | exact rule_F1 _ _            | exact rule_F2 _ _            | exact rule_F3 _ _
-    | exact rule_C03 _ _           | exact rule_G0 _ _            | exact rule_G1 _ _
-    | exact rule_G2 _ _            | exact rule_P_left _ _        | exact rule_P_P _ _
-    | exact rule_P_x _ _           | exact rule_P_Dx _ _          | exact rule_P_Cx _ _
-    | exact rule_P_DP _ _          | exact rule_P_DDx _ _         | exact rule_P_DCx _ _
-    | exact rule_xR _              | exact rule_DR _              | exact rule_L _
-    | exact rule_P_R _             | exact rule_xn_left _ _ _     | exact rule_xn_right _ _ _
-    | exact rule_P_xn _ _ _        | exact rule_Gn_left _ _ _     | exact rule_Gn_right _ _ _
-    | exact rule_P_DGn _ _ _
-    | exact rule_xR' _ _           | exact rule_C30' _ _ _
-    | exact rule_P_Dx' _ _ _       | exact rule_F3' _ _ _)
+    | exact rule_F0 _ _            | exact rule_F1 _ _            | exact rule_F2 _ _
+    | exact rule_F3 _ _            | exact rule_G0 _ _            | exact rule_G1 _ _
+    | exact rule_G2 _ _            | exact rule_P_left _ _        | exact rule_L _
+    | exact rule_xn_left _ _ _     | exact rule_Gn_left _ _ _     | exact rule_F3' _ _ _)
    | (simp only [← List.append_assoc, ← ListBlank.append_assoc']
       with_reducible first
        | exact rule_x_left _ _        | exact rule_D_left _ _        | exact rule_C_left _ _
-       | exact rule_x_right _ _       | exact rule_D_right _ _       | exact rule_C30 _ _
        | exact rule_C01 _ _           | exact rule_C12 _ _           | exact rule_C23 _ _
-       | exact rule_DC _ _            | exact rule_C2_C _ _          | exact rule_F0 _ _
-       | exact rule_F1 _ _            | exact rule_F2 _ _            | exact rule_F3 _ _
-       | exact rule_C03 _ _           | exact rule_G0 _ _            | exact rule_G1 _ _
-       | exact rule_G2 _ _            | exact rule_P_left _ _        | exact rule_P_P _ _
-       | exact rule_P_x _ _           | exact rule_P_Dx _ _          | exact rule_P_Cx _ _
-       | exact rule_P_DP _ _          | exact rule_P_DDx _ _         | exact rule_P_DCx _ _
-       | exact rule_xR _              | exact rule_DR _              | exact rule_L _
-       | exact rule_P_R _             | exact rule_xn_left _ _ _     | exact rule_xn_right _ _ _
-       | exact rule_P_xn _ _ _        | exact rule_Gn_left _ _ _     | exact rule_Gn_right _ _ _
-       | exact rule_P_DGn _ _ _
-       | exact rule_xR' _ _           | exact rule_C30' _ _ _
-       | exact rule_P_Dx' _ _ _       | exact rule_F3' _ _ _)))
+       | exact rule_F0 _ _            | exact rule_F1 _ _            | exact rule_F2 _ _
+       | exact rule_F3 _ _            | exact rule_G0 _ _            | exact rule_G1 _ _
+       | exact rule_G2 _ _            | exact rule_P_left _ _        | exact rule_L _
+       | exact rule_xn_left _ _ _     | exact rule_Gn_left _ _ _     | exact rule_F3' _ _ _)))
 
-set_option maxHeartbeats 1000000 in
+private lemma simpleStepH_sound_right {l : List HLsym} {r : List HRsym} {c' : HConf}
+    (h : simpleStepH ⟨.right, l, r⟩ = some c')
+    (m : ℕ) (lt : List Lsym) (rt : List Rsym) :
+    (HConf.subst m lt rt ⟨.right, l, r⟩).lift -[M]->* (c'.subst m lt rt).lift := by
+  simp only [simpleStepH] at h
+  repeat' split at h
+  all_goals first
+    | (injection h with h; subst h; hetLiftSimp; hetDispatchR)
+    | (rw [Option.map_eq_some_iff] at h; obtain ⟨w, hw, h⟩ := h; subst h;
+       hetLiftSimp
+       try rw [substL_lxsH _ _ hw]
+       try rw [substL_GlsH _ _ hw]
+       try rw [substL_HlsH _ _ hw]
+       try rw [unrxsH_spec hw _ _]
+       hetDispatchR)
+    | (rw [Option.bind_eq_some_iff] at h; obtain ⟨n, hn, h⟩ := h;
+       rw [Option.map_eq_some_iff] at h; obtain ⟨w, hw, h⟩ := h; subst h;
+       hetLiftSimp
+       try rw [substL_lxsH _ _ hw]
+       try rw [substR_rxsH _ _ hw]
+       rw [HN.pos?_subst hn _]
+       hetDispatchR)
+    | simp at h
+
+private lemma simpleStepH_sound_left {l : List HLsym} {r : List HRsym} {c' : HConf}
+    (h : simpleStepH ⟨.left, l, r⟩ = some c')
+    (m : ℕ) (lt : List Lsym) (rt : List Rsym) :
+    (HConf.subst m lt rt ⟨.left, l, r⟩).lift -[M]->* (c'.subst m lt rt).lift := by
+  simp only [simpleStepH] at h
+  repeat' split at h
+  all_goals first
+    | (injection h with h; subst h; hetLiftSimp; hetDispatchL)
+    | (rw [Option.map_eq_some_iff] at h; obtain ⟨w, hw, h⟩ := h; subst h;
+       hetLiftSimp
+       try rw [substR_rxsH _ _ hw]
+       try rw [substR_GrsH _ _ hw]
+       try rw [unrxsH_spec hw _ _]
+       hetDispatchL)
+    | (rw [Option.bind_eq_some_iff] at h; obtain ⟨n, hn, h⟩ := h;
+       rw [Option.map_eq_some_iff] at h; obtain ⟨w, hw, h⟩ := h; subst h;
+       hetLiftSimp
+       rw [substL_lxsH _ _ hw, HN.pos?_subst hn _]
+       hetDispatchL)
+    | simp at h
+
 /-- The lift-level soundness of one het simple step (mirror of
 `simple_step_spec` through substitution). -/
 lemma simpleStepH_sound {c c' : HConf} (h : simpleStepH c = some c')
     (m : ℕ) (lt : List Lsym) (rt : List Rsym) :
     (c.subst m lt rt).lift -[M]->* (c'.subst m lt rt).lift := by
   obtain ⟨dir, l, r⟩ := c
-  cases dir <;>
-  · simp only [simpleStepH] at h
-    repeat' split at h
-    all_goals first
-      | (injection h with h; subst h; hetLiftSimp; hetDispatch)
-      | (rw [Option.map_eq_some_iff] at h; obtain ⟨w, hw, h⟩ := h; subst h;
-         hetLiftSimp
-         try rw [substL_lxsH _ _ hw]
-         try rw [substR_rxsH _ _ hw]
-         try rw [substL_GlsH _ _ hw]
-         try rw [substR_GrsH _ _ hw]
-         try rw [substL_HlsH _ _ hw]
-         try rw [unrxsH_spec hw _ _]
-         hetDispatch)
-      | (rw [Option.bind_eq_some_iff] at h; obtain ⟨n, hn, h⟩ := h;
-         rw [Option.map_eq_some_iff] at h; obtain ⟨w, hw, h⟩ := h; subst h;
-         hetLiftSimp
-         try rw [substL_lxsH _ _ hw]
-         try rw [substR_rxsH _ _ hw]
-         rw [HN.pos?_subst hn _]
-         hetDispatch)
-      | simp at h
+  cases dir with
+  | right => exact simpleStepH_sound_right h m lt rt
+  | left => exact simpleStepH_sound_left h m lt rt
 
 /-! ## Het meta-step, iterated run, and soundness -/
 
@@ -2106,10 +2423,74 @@ def endHet : HConf :=
     [.xs (.pure 300), .D, .xs (.pure 30826), .D, .xs (.pure 72142), .D,
       .xs (.pure 3076), .D, .xs (.pure 1538), .D, .tailR]⟩
 
-set_option maxRecDepth 100000 in
+/-- Binary-decomposed het meta-step runner (`O(log n)` recursion depth). -/
+def hetStepsBits : ℕ → ℕ → HConf → Option (HConf × ℕ)
+  | 0, _, c => some (c, 0)
+  | k + 1, n, c =>
+      if n = 0 then some (c, 0)
+      else
+        let s1 := if n % 2 = 1 then stepH c else some (c, 0)
+        s1.bind fun (c1, d1) =>
+          (hetStepsBits k (n / 2) c1).bind fun (c2, d2) =>
+            (hetStepsBits k (n / 2) c2).map fun (c3, d3) =>
+              (c3, d1 + d2 + d3)
+
+private lemma compose_het_sound {c1 c2 c3 : HConf} {d1 d2 : ℕ}
+    {m : ℕ} {lt : List Lsym} {rt rt' : List Rsym}
+    (h1 : ∀ {rt1}, (d1 = 0 → rt1 = rt) → (1 ≤ d1 → stride 0 d1 rt = some rt1) →
+      (c1.subst m lt rt).lift -[M]->* (c2.subst m lt rt1).lift)
+    (h2 : ∀ {rt1}, (d2 = 0 → rt' = rt1) → (1 ≤ d2 → stride 0 d2 rt1 = some rt') →
+      (c2.subst m lt rt1).lift -[M]->* (c3.subst m lt rt').lift)
+    (hrt0 : d1 + d2 = 0 → rt' = rt) (hrt1 : 1 ≤ d1 + d2 → stride 0 (d1 + d2) rt = some rt') :
+    (c1.subst m lt rt).lift -[M]->* (c3.subst m lt rt').lift := by
+  rcases Nat.eq_zero_or_pos d1 with hd1 | hd1
+  · subst hd1
+    rcases Nat.eq_zero_or_pos d2 with hd2 | hd2
+    · subst hd2
+      have := hrt0 rfl; subst this
+      exact (h1 (fun _ => rfl) (by omega)).trans (h2 (fun _ => rfl) (by omega))
+    · exact (h1 (fun _ => rfl) (by omega)).trans
+        (h2 (by omega) (fun _ => by simpa using hrt1 (by omega)))
+  · rcases Nat.eq_zero_or_pos d2 with hd2 | hd2
+    · subst hd2
+      have hstr : stride 0 d1 rt = some rt' := by simpa using hrt1 (by omega)
+      exact (h1 (by omega) (fun _ => hstr)).trans (h2 (fun _ => rfl) (by omega))
+    · obtain ⟨rmid, hsplit1, hsplit2⟩ := stride_add rt rt' 0 d1 d2 (hrt1 (by omega))
+      exact (h1 (by omega) (fun _ => hsplit1)).trans (h2 (by omega) (fun _ => hsplit2))
+
+lemma hetStepsBits_sound : ∀ (k n : ℕ) {c c' : HConf} {dtot : ℕ},
+    hetStepsBits k n c = some (c', dtot) →
+    ∀ (m : ℕ) (lt : List Lsym) {rt rt' : List Rsym},
+    (dtot = 0 → rt' = rt) → (1 ≤ dtot → stride 0 dtot rt = some rt') →
+    (c.subst m lt rt).lift -[M]->* (c'.subst m lt rt').lift
+  | 0, _, _, _, _, h, _, _, _, _, hrt0, _ => by
+      cases h; rw [hrt0 rfl]; exact Machine.EvStep.refl
+  | k + 1, n, c, c', dtot, h, m, lt, rt, rt', hrt0, hrt1 => by
+      simp only [hetStepsBits] at h
+      split at h
+      · cases h; rw [hrt0 rfl]; exact Machine.EvStep.refl
+      · rw [Option.bind_eq_some_iff] at h
+        obtain ⟨⟨c1, d1⟩, hs1, h⟩ := h
+        rw [Option.bind_eq_some_iff] at h
+        obtain ⟨⟨c2, d2⟩, hs2, h⟩ := h
+        rw [Option.map_eq_some_iff] at h
+        obtain ⟨⟨c3, d3⟩, hs3, heq⟩ := h
+        injection heq with hc hd
+        subst hc; subst hd
+        have hstep1 : ∀ {rt1}, (d1 = 0 → rt1 = rt) → (1 ≤ d1 → stride 0 d1 rt = some rt1) →
+            (c.subst m lt rt).lift -[M]->* (c1.subst m lt rt1).lift := by
+          intro rt1 h0 h1
+          split at hs1
+          · exact stepH_sound hs1 m lt h0 h1
+          · cases hs1; rw [h0 rfl]; exact Machine.EvStep.refl
+        refine compose_het_sound (d1 := d1 + d2) (d2 := d3)
+          (fun h0 h1 => compose_het_sound hstep1 (fun h0' h1' => hetStepsBits_sound k (n / 2) hs2 m lt h0' h1') h0 h1)
+          (fun h0 h1 => hetStepsBits_sound k (n / 2) hs3 m lt h0 h1)
+          hrt0 hrt1
+
 /-- The decided universal-cycle certificate: 1,087 het meta-steps from the
 LHS shape reach the RHS shape, consuming exactly `uni_T` abstract strides. -/
-lemma hetCertificate : hetSteps 1087 startHet = some (endHet, uni_T) := by
+lemma hetCertificate : hetStepsBits 11 1087 startHet = some (endHet, uni_T) := by
   decide +kernel
 
 /-- Substituting the start configuration. -/
@@ -2178,7 +2559,7 @@ lemma uni_cycle_het (l : List Lsym) (r r' : List Rsym) (xs : ℕ)
       -[M]->*
     dR (liftLeft (.D :: .C1 :: .xs (xs + 1) :: Jconst ++ Fls 1 l))
       (liftRight (Grs 1 r')) := by
-  have run := hetSteps_sound 1087 hetCertificate xs l
+  have run := hetStepsBits_sound 11 1087 hetCertificate xs l
     (rt := r) (rt' := r')
     (fun h0 => absurd h0 (by unfold uni_T uni_P; omega))
     (fun _ => H)
@@ -2431,8 +2812,8 @@ lemma lxs_J (k : ℕ) (hk : k ≠ 0) (X : List Lsym) :
 `lxs` push). -/
 lemma substL_head (m : ℕ) (lt : List Lsym) (k : ℕ) (hk : k ≠ 0)
     (l : List HLsym) :
-    substL m lt (.D :: .C1 :: .xs (.pure k) :: JH ++ l) =
-      .D :: .C1 :: .xs k :: Jconst ++ substL m lt l := by
+    substL m lt (.D :: .C1 :: .xs (.pure k) :: (JH ++ l)) =
+      .D :: .C1 :: .xs k :: (Jconst ++ substL m lt l) := by
   show .D :: .C1 :: lxs (HN.subst m (.pure k)) (substL m lt (JH ++ l)) = _
   rw [HN.subst_pure, substL_JH, lxs_J k hk]
   rfl
@@ -2448,7 +2829,6 @@ lemma substL_xs_pure (m : ℕ) (lt : List Lsym) (k : ℕ) (hk : k ≠ 0)
   rw [ite_eq_right hk]
   rfl
 
-set_option maxHeartbeats 1000000 in
 /-- Soundness of the het universal-cycle shortcut (mirror of
 `tryUniCycle_spec`; the abstract right tape is untouched: `rt` unchanged). -/
 lemma tryUniCycleH_sound {c c' : HConf} (h : tryUniCycleH c = some c')
@@ -2492,11 +2872,13 @@ lemma tryUniCycleH_sound {c c' : HConf} (h : tryUniCycleH c = some c')
         have hsub : xs - (n + 1) * uni_P = u + 1 := by omega
         have key := uni_cycles n u (substL m lt l) (substR m rt r)
           (substR m rt r') hstr'
-        simp only [HConf.subst, SConf.lift,
-          substL_head m lt xs (by omega) l,
+        change dR (liftLeft (substL m lt (.D :: .C1 :: .xs (.pure xs) :: (JH ++ l))))
+            (liftRight (substR m rt r)) -[M]->*
+          dR (liftLeft (substL m lt (.D :: .C1 :: .xs (.pure (xs - (n + 1) * uni_P)) :: (JH ++ l'))))
+            (liftRight (substR m rt r''))
+        rw [substL_head m lt xs (by omega) l,
           substL_head m lt (xs - (n + 1) * uni_P) (by omega) l',
-          substL_FlsH m lt hFls, substR_GrsH m rt hGrs, HN.subst_pure]
-        rw [hsub, hxs]
+          substL_FlsH m lt hFls, substR_GrsH m rt hGrs, hsub, hxs]
         exact key
       · rw [ite_eq_right hd0] at h; exact absurd h (by simp)
   · exact absurd h (by simp)
@@ -3033,24 +3415,91 @@ def midL (l : List Lsym) : SConf :=
     .xs 7635, .C0, .xs 10346, .D, .xs 7639, .C0] ++ l,
    [.C, .xs 3851, .P]⟩
 
-set_option maxRecDepth 4000 in
+/-- Embed a concrete right symbol. -/
+private def ofR : Rsym → HRsym
+  | .xs n => .xs (.pure n) | .D => .D | .C => .C | .P => .P | .Gs n => .Gs (.pure n)
+
+/-- One concrete-right het fullstep: try uni-cycle, else concrete stride, else simple step. -/
+private def fullstepH (c : HConf) : Option HConf :=
+  match tryUniCycleH c with
+  | some c' => some c'
+  | none =>
+      match stepEH 1 c with
+      | some c' => some c'
+      | none => stepEH 0 c
+
+private lemma fullstepH_sound {c c' : HConf} (h : fullstepH c = some c')
+    (m : ℕ) (lt : List Lsym) (rt : List Rsym) :
+    (c.subst m lt rt).lift -[M]->* (c'.subst m lt rt).lift := by
+  simp only [fullstepH] at h
+  cases h1 : tryUniCycleH c with
+  | some c0 => rw [h1] at h; cases h; exact tryUniCycleH_sound h1 m lt rt
+  | none =>
+      rw [h1] at h
+      cases h2 : stepEH 1 c with
+      | some c0 => rw [h2] at h; cases h; exact stepEH_sound h2 m lt rt
+      | none => rw [h2] at h; exact stepEH_sound h m lt rt
+
+/-- Binary-decomposed `fullstepH` runner (`O(log n)` recursion depth). -/
+private def fullStepsHBits : ℕ → ℕ → HConf → Option HConf
+  | 0, _, c => some c
+  | k + 1, n, c =>
+      if n = 0 then some c
+      else
+        let c1 := if n % 2 = 1 then fullstepH c else some c
+        (c1.bind (fullStepsHBits k (n / 2))).bind (fullStepsHBits k (n / 2))
+
+private lemma fullStepsHBits_sound : ∀ (k n : ℕ) {c c' : HConf},
+    fullStepsHBits k n c = some c' →
+    ∀ (m : ℕ) (lt : List Lsym) (rt : List Rsym),
+    (c.subst m lt rt).lift -[M]->* (c'.subst m lt rt).lift
+  | 0, _, _, _, h, _, _, _ => by cases h; exact Machine.EvStep.refl
+  | k + 1, n, c, c', h, m, lt, rt => by
+      simp only [fullStepsHBits] at h
+      split at h
+      · cases h; exact Machine.EvStep.refl
+      · rcases Option.bind_eq_some_iff.mp h with ⟨c2, h12, h23⟩
+        rcases Option.bind_eq_some_iff.mp h12 with ⟨c1, h01, h1⟩
+        have hs01 : (c.subst m lt rt).lift -[M]->* (c1.subst m lt rt).lift := by
+          split at h01
+          · exact fullstepH_sound h01 m lt rt
+          · cases h01; exact Machine.EvStep.refl
+        exact (hs01.trans (fullStepsHBits_sound k (n / 2) h1 m lt rt)).trans
+          (fullStepsHBits_sound k (n / 2) h23 m lt rt)
+
+private def cycleStartH : HConf := ⟨.right, [.C0, .tailL], Kconst.map ofR⟩
+
+private def midLH : HConf :=
+  ⟨.left,
+   ([.C0, .xs 7087, .D, .D, .xs 2179, .C0, .xs 13074, .D, .xs 6275, .C0, .xs 11026, .D,
+    .xs 7299, .C0, .xs 10514, .D, .xs 7555, .C0, .xs 10386, .D, .xs 7619, .C0, .xs 10354, .D,
+    .xs 7635, .C0, .xs 10346, .D, .xs 7639, .C0].map ofL) ++ [.tailL],
+   [.C, .xs (.pure 3851), .P]⟩
+
+private def cycleEndH : HConf :=
+  ⟨.right, (.C0 :: Fconst).map ofL ++ [.tailL], Kconst.map ofR⟩
+
+private lemma cycle_part1 : fullStepsHBits 6 30 cycleStartH = some midLH := by decide +kernel
+private lemma cycle_part2 : fullStepsHBits 10 952 midLH = some cycleEndH := by decide +kernel
+
 /-- Coq `infinite_cycle`: one pass of the terminal cycle prepends `F` and returns
-to the same shape (a genuine `-[M]->+` progress).  The concrete `982`-fullstep
-simulation reduces by `rfl` even with abstract far-left tape `l` (the head never
-reaches it); the first `30` steps land in a `.left` config, distinct from the
-`.right` start by machine state, upgrading the `EvStep` to a `Progress`. -/
+to the same shape (a genuine `-[M]->+` progress).  The closed `982`-fullstep
+het simulation is kernel-decided with `.tailL` representing the untouched
+far-left tape `l`; the first `30` steps land in a `.left` config, distinct from
+the `.right` start by machine state, upgrading the `EvStep` to a `Progress`. -/
 lemma infinite_cycle (l : List Lsym) :
     cycleConf l -[M]->+ cycleConf (Fconst ++ l) := by
-  have h30 : steps 30 (⟨.right, .C0 :: l, Kconst⟩ : SConf) = some (midL l) := by rfl
-  have hne : (⟨.right, .C0 :: l, Kconst⟩ : SConf).lift ≠ (midL l).lift := by
-    simp only [SConf.lift, midL, dR, dL, headL]
+  have h1 : cycleConf l -[M]->* (midLH.subst 0 l []).lift :=
+    fullStepsHBits_sound 6 30 cycle_part1 0 l []
+  have hne : cycleConf l ≠ (midLH.subst 0 l []).lift := by
+    simp only [cycleConf, HConf.subst, midLH, SConf.lift, dR, dL, headL]
     intro h
     injection h with hstate _
     exact absurd hstate (by decide)
-  have hprog : (⟨.right, .C0 :: l, Kconst⟩ : SConf).lift -[M]->+ (midL l).lift :=
-    evstep_progress_of_ne (steps_spec 30 h30) hne
-  have htail : (midL l).lift -[M]->* cycleConf (Fconst ++ l) :=
-    steps_spec 952 (by rfl)
+  have hprog : cycleConf l -[M]->+ (midLH.subst 0 l []).lift :=
+    evstep_progress_of_ne h1 hne
+  have htail : (midLH.subst 0 l []).lift -[M]->* cycleConf (Fconst ++ l) :=
+    fullStepsHBits_sound 10 952 cycle_part2 0 l []
   exact Trans.trans hprog htail
 
 /-- Coq `cycle_nonhalt`: the terminal cycle never halts (via `ClosedSet`). -/
@@ -3101,10 +3550,14 @@ lemma doit_spec (n : ℕ) {c : SConf} (h : doit n c = true) : ¬ M.halts c.lift 
 def initial : SConf := ⟨.right, [.C1], [.P]⟩
 
 /-- Coq `init'`: the blank tape reaches `lift initial`.  Concrete finite run. -/
-lemma init' : (default : Config 4 1) -[M]->* initial.lift := by
-  have hd : (default : Config 4 1) = dR ∅ ∅ := rfl
-  rw [hd]
-  simp only [initial, SConf.lift, liftLeft, liftRight, Lsym.block, Rsym.block, List.append_nil]
-  unfoldBlocks; sim
+lemma init' : (default : Config 4 1) -[M]->* initial.lift :=
+  RawCfg.run_evstep_fn (M := M) (δ := stepFn) stepFn_eq (n := 19)
+    (c := ⟨0, 0, [], []⟩) (d := ⟨0, 1, [1, 0, 0, 1, 1], [1]⟩)
+    rfl
+    (by
+      simp [RawCfg.toConfig, initial, SConf.lift, liftLeft, liftRight, Lsym.block, Rsym.block,
+        C1B, PB, run, dR, Tape.mk', ListBlank.append_cons, ListBlank.append_empty, cons_zero_empty]
+      exact ⟨rfl, rfl⟩)
+    rfl
 
 end Deciders.Skelet.Skelet1
