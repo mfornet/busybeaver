@@ -4,678 +4,213 @@ open TM
 
 namespace NGramCPS
 
-/--
-`insertAllIfNew` never removes elements already present in its base array.
-
-Why this is correct:
-- `insertAllIfNew` is a fold of `insertIfNew`;
-- `insertIfNew` either keeps the array unchanged or appends one new element.
-
-Proof outline:
-- induct on the list of extra elements;
-- use `mem_insertIfNew_of_mem` at the induction step.
-
-Proof complexity:
-- low; this only depends on the local behavior of `insertIfNew`.
--/
+/-- `insertAllIfNew` never removes elements already present in its base array. -/
 lemma mem_insertAllIfNew_of_mem [DecidableEq α] {base extra : Array α} {x : α}
     (hx : x ∈ base) :
     x ∈ insertAllIfNew base extra := by
   unfold insertAllIfNew
   induction extra.toList generalizing base with
-  | nil =>
-      simpa
-  | cons a rest IH =>
-      simpa using
-        IH (base := insertIfNew base a) (mem_insertIfNew_of_mem hx)
+  | nil => exact hx
+  | cons a rest IH => exact IH (mem_insertIfNew_of_mem hx)
 
-/--
-`addSuccessors` never removes a partial configuration that was already known.
-
-Why this is correct:
-- each fold step either leaves the accumulator unchanged or pushes one new
-  successor onto the known array;
-- neither branch removes existing entries.
-
-Proof outline:
-- induct on the successor list processed by `addSuccessors`;
-- in the non-membership branch, use membership in `Array.push`.
-
-Proof complexity:
-- low; purely local to the `addSuccessors` fold.
--/
+/-- `addSuccessors` never removes a partial configuration that was already known. -/
 lemma mem_addSuccessors_known_of_mem {known : Array (PartialConfig l s)}
     {frontier : List (PartialConfig l s)} {successors : Array (PartialConfig l s)}
     {x : PartialConfig l s} (hx : x ∈ known) :
     x ∈ (addSuccessors known frontier successors).1 := by
   unfold addSuccessors
   induction successors.toList generalizing known frontier with
-  | nil =>
-      simpa
+  | nil => exact hx
   | cons cfg rest IH =>
       by_cases hcfg : cfg ∈ known
       · simpa [hcfg] using IH (known := known) (frontier := frontier) hx
-      · have hx' : x ∈ known.push cfg := by
-          simp [Array.mem_push, hx]
-        simpa [hcfg] using
-          IH (known := known.push cfg) (frontier := cfg :: frontier) hx'
+      · simpa [hcfg] using
+          IH (known := known.push cfg) (frontier := cfg :: frontier) (Array.mem_push_of_mem cfg hx)
 
-/--
-`addSuccessors` never removes an element already present in the frontier list.
-
-Why this is correct:
-- the frontier component of `addSuccessors` only prepends new successors;
-- existing frontier entries are kept in both branches of the fold step.
-
-Proof outline:
-- induct on the successor list processed by `addSuccessors`;
-- in the non-membership branch, lift membership through list `cons`.
-
-Proof complexity:
-- low; purely local to the `addSuccessors` fold.
--/
+/-- `addSuccessors` never removes an element already present in the frontier list. -/
 lemma mem_addSuccessors_frontier_of_mem {known : Array (PartialConfig l s)}
     {frontier : List (PartialConfig l s)} {successors : Array (PartialConfig l s)}
     {x : PartialConfig l s} (hx : x ∈ frontier) :
     x ∈ (addSuccessors known frontier successors).2 := by
   unfold addSuccessors
   induction successors.toList generalizing known frontier with
-  | nil =>
-      simpa
+  | nil => exact hx
   | cons cfg rest IH =>
       by_cases hcfg : cfg ∈ known
       · simpa [hcfg] using IH (known := known) (frontier := frontier) hx
-      · have hx' : x ∈ (cfg :: frontier) := by simp [hx]
-        simpa [hcfg] using
-          IH (known := known.push cfg) (frontier := cfg :: frontier) hx'
+      · simpa [hcfg] using
+          IH (known := known.push cfg) (frontier := cfg :: frontier) (List.mem_cons_of_mem cfg hx)
 
-/--
-If a `runRound` call closes successfully, any partial configuration already
-present in the input state remains present in the final state.
+private def StateSub (s1 s2 : SearchState l s) : Prop :=
+  (∀ pc ∈ s1.partialConfigs, pc ∈ s2.partialConfigs) ∧
+  (∀ ng ∈ s1.leftNGrams, ng ∈ s2.leftNGrams) ∧
+  (∀ ng ∈ s1.rightNGrams, ng ∈ s2.rightNGrams)
 
-Why this is correct:
-- every step of `runRound` updates `partialConfigs` through `addSuccessors`;
-- `addSuccessors` only inserts new configurations and never removes existing ones.
+private lemma StateSub.refl (st : SearchState l s) : StateSub st st :=
+  ⟨fun _ h => h, fun _ h => h, fun _ h => h⟩
 
-Proof outline:
-- induct over the recursive structure of `runRound`;
-- use `mem_addSuccessors_known_of_mem` at the expansion step.
+private lemma StateSub.trans {s1 s2 s3 : SearchState l s}
+    (h1 : StateSub s1 s2) (h2 : StateSub s2 s3) : StateSub s1 s3 :=
+  ⟨fun _ h => h2.1 _ (h1.1 _ h), fun _ h => h2.2.1 _ (h1.2.1 _ h),
+   fun _ h => h2.2.2 _ (h1.2.2 _ h)⟩
 
-Proof complexity:
-- medium; the only real difficulty is following the control flow of `runRound`.
--/
+private def RoundPreserves (state : SearchState l s) : RoundResult l s → Prop
+  | .closed finalState => StateSub state finalState
+  | .restart _ restartState => StateSub state restartState
+  | .haltingEdge | .timeout => True
+
+private lemma RoundPreserves.of_sub {s1 s2 : SearchState l s} {r : RoundResult l s}
+    (h1 : StateSub s1 s2) (h2 : RoundPreserves s2 r) : RoundPreserves s1 r := by
+  cases r with
+  | closed _ => exact h1.trans h2
+  | restart _ _ => exact h1.trans h2
+  | haltingEdge | timeout => trivial
+
+private lemma runRound_preserves :
+    ∀ (bound : ℕ) (state : SearchState l s) (changed : Bool),
+      RoundPreserves state (runRound M bound state changed)
+  | 0, state, changed => by
+      cases hfrontier : state.frontier with
+      | nil => cases changed <;> simp [runRound, hfrontier, RoundPreserves, StateSub]
+      | cons _ _ => simp [runRound, hfrontier, RoundPreserves]
+  | bound + 1, state, changed => by
+      cases hfrontier : state.frontier with
+      | nil => cases changed <;> simp [runRound, hfrontier, RoundPreserves, StateSub]
+      | cons hd tl =>
+          unfold runRound
+          rw [hfrontier]; dsimp only
+          cases hstep : stepPartialConfig M state.leftNGrams state.rightNGrams hd with
+          | haltingEdge => trivial
+          | advanced expansion =>
+              dsimp only
+              exact RoundPreserves.of_sub
+                ⟨fun _ h => mem_addSuccessors_known_of_mem h,
+                 fun _ h => mem_insertAllIfNew_of_mem h,
+                 fun _ h => mem_insertAllIfNew_of_mem h⟩
+                (runRound_preserves bound _ _)
+
+/-- A closed `runRound` preserves previously known partial configurations. -/
 lemma runRound_closed_preserves_partialConfig_mem
     {bound : ℕ} {state finalState : SearchState l s} {changed : Bool}
     {pc : PartialConfig l s}
     (hRound : runRound M bound state changed = .closed finalState)
     (hpc : pc ∈ state.partialConfigs) :
     pc ∈ finalState.partialConfigs := by
-  induction bound generalizing state changed finalState with
-  | zero =>
-      cases hfrontier : state.frontier with
-      | nil =>
-          cases changed <;> simp [runRound, hfrontier] at hRound
-          cases hRound
-          exact hpc
-      | cons hd tl =>
-          simp [runRound, hfrontier] at hRound
-  | succ bound IH =>
-      cases hfrontier : state.frontier with
-      | nil =>
-          cases changed <;> simp [runRound, hfrontier] at hRound
-          cases hRound
-          exact hpc
-      | cons hd tl =>
-          unfold runRound at hRound
-          rw [hfrontier] at hRound
-          cases hstep : stepPartialConfig M state.leftNGrams state.rightNGrams hd with
-          | haltingEdge =>
-              simp [hstep] at hRound
-          | advanced expansion =>
-              set nextLeft := insertAllIfNew state.leftNGrams expansion.leftNGrams with hnextLeft
-              set nextRight := insertAllIfNew state.rightNGrams expansion.rightNGrams with hnextRight
-              set nextConfigs := (addSuccessors state.partialConfigs tl expansion.successors).1 with hnextConfigs
-              set nextFrontier := (addSuccessors state.partialConfigs tl expansion.successors).2 with hnextFrontier
-              set changed' :=
-                changed ||
-                nextLeft.size ≠ state.leftNGrams.size ||
-                nextRight.size ≠ state.rightNGrams.size with hchanged'
-              let nextState : SearchState l s := {
-                leftNGrams := nextLeft
-                rightNGrams := nextRight
-                partialConfigs := nextConfigs
-                frontier := nextFrontier
-              }
-              have hpc' : pc ∈ nextState.partialConfigs := by
-                dsimp [nextState]
-                simpa [nextConfigs] using mem_addSuccessors_known_of_mem (known := state.partialConfigs)
-                  (frontier := tl) (successors := expansion.successors) hpc
-              have hRound' : runRound M bound nextState changed' = .closed finalState := by
-                simpa [nextLeft, nextRight, nextConfigs, nextFrontier, changed', nextState, hstep]
-                  using hRound
-              exact IH hRound' hpc'
+  have h := runRound_preserves (M := M) bound state changed
+  rw [hRound] at h; exact h.1 pc hpc
 
-/--
-If a `runRound` call closes successfully, any left `n`-gram already present in
-the input state remains present in the final state.
-
-Why this is correct:
-- every step updates `leftNGrams` via `insertAllIfNew`;
-- `insertAllIfNew` never removes existing elements.
-
-Proof outline:
-- induct over the recursive structure of `runRound`;
-- use `mem_insertAllIfNew_of_mem` whenever the left side is updated.
-
-Proof complexity:
-- medium; structurally parallel to the partial-config preservation theorem.
--/
+/-- A closed `runRound` preserves previously known left `n`-grams. -/
 lemma runRound_closed_preserves_leftNGram_mem
     {bound : ℕ} {state finalState : SearchState l s} {changed : Bool}
     {ng : NGram s}
     (hRound : runRound M bound state changed = .closed finalState)
     (hng : ng ∈ state.leftNGrams) :
     ng ∈ finalState.leftNGrams := by
-  induction bound generalizing state changed finalState with
-  | zero =>
-      cases hfrontier : state.frontier with
-      | nil =>
-          cases changed <;> simp [runRound, hfrontier] at hRound
-          cases hRound
-          exact hng
-      | cons hd tl =>
-          simp [runRound, hfrontier] at hRound
-  | succ bound IH =>
-      cases hfrontier : state.frontier with
-      | nil =>
-          cases changed <;> simp [runRound, hfrontier] at hRound
-          cases hRound
-          exact hng
-      | cons hd tl =>
-          unfold runRound at hRound
-          rw [hfrontier] at hRound
-          cases hstep : stepPartialConfig M state.leftNGrams state.rightNGrams hd with
-          | haltingEdge =>
-              simp [hstep] at hRound
-          | advanced expansion =>
-              set nextLeft := insertAllIfNew state.leftNGrams expansion.leftNGrams with hnextLeft
-              set nextRight := insertAllIfNew state.rightNGrams expansion.rightNGrams with hnextRight
-              set nextConfigs := (addSuccessors state.partialConfigs tl expansion.successors).1 with hnextConfigs
-              set nextFrontier := (addSuccessors state.partialConfigs tl expansion.successors).2 with hnextFrontier
-              set changed' :=
-                changed ||
-                nextLeft.size ≠ state.leftNGrams.size ||
-                nextRight.size ≠ state.rightNGrams.size with hchanged'
-              let nextState : SearchState l s := {
-                leftNGrams := nextLeft
-                rightNGrams := nextRight
-                partialConfigs := nextConfigs
-                frontier := nextFrontier
-              }
-              have hng' : ng ∈ nextState.leftNGrams := by
-                dsimp [nextState]
-                simpa [nextLeft] using mem_insertAllIfNew_of_mem (base := state.leftNGrams)
-                  (extra := expansion.leftNGrams) hng
-              have hRound' : runRound M bound nextState changed' = .closed finalState := by
-                simpa [nextLeft, nextRight, nextConfigs, nextFrontier, changed', nextState, hstep]
-                  using hRound
-              exact IH hRound' hng'
+  have h := runRound_preserves (M := M) bound state changed
+  rw [hRound] at h; exact h.2.1 ng hng
 
-/--
-If a `runRound` call closes successfully, any right `n`-gram already present in
-the input state remains present in the final state.
-
-Why this is correct:
-- every step updates `rightNGrams` via `insertAllIfNew`;
-- `insertAllIfNew` never removes existing elements.
-
-Proof outline:
-- induct over the recursive structure of `runRound`;
-- use `mem_insertAllIfNew_of_mem` whenever the right side is updated.
-
-Proof complexity:
-- medium; structurally parallel to the left-side theorem.
--/
+/-- A closed `runRound` preserves previously known right `n`-grams. -/
 lemma runRound_closed_preserves_rightNGram_mem
     {bound : ℕ} {state finalState : SearchState l s} {changed : Bool}
     {ng : NGram s}
     (hRound : runRound M bound state changed = .closed finalState)
     (hng : ng ∈ state.rightNGrams) :
     ng ∈ finalState.rightNGrams := by
-  induction bound generalizing state changed finalState with
-  | zero =>
-      cases hfrontier : state.frontier with
-      | nil =>
-          cases changed <;> simp [runRound, hfrontier] at hRound
-          cases hRound
-          exact hng
-      | cons hd tl =>
-          simp [runRound, hfrontier] at hRound
-  | succ bound IH =>
-      cases hfrontier : state.frontier with
-      | nil =>
-          cases changed <;> simp [runRound, hfrontier] at hRound
-          cases hRound
-          exact hng
-      | cons hd tl =>
-          unfold runRound at hRound
-          rw [hfrontier] at hRound
-          cases hstep : stepPartialConfig M state.leftNGrams state.rightNGrams hd with
-          | haltingEdge =>
-              simp [hstep] at hRound
-          | advanced expansion =>
-              set nextLeft := insertAllIfNew state.leftNGrams expansion.leftNGrams with hnextLeft
-              set nextRight := insertAllIfNew state.rightNGrams expansion.rightNGrams with hnextRight
-              set nextConfigs := (addSuccessors state.partialConfigs tl expansion.successors).1 with hnextConfigs
-              set nextFrontier := (addSuccessors state.partialConfigs tl expansion.successors).2 with hnextFrontier
-              set changed' :=
-                changed ||
-                nextLeft.size ≠ state.leftNGrams.size ||
-                nextRight.size ≠ state.rightNGrams.size with hchanged'
-              let nextState : SearchState l s := {
-                leftNGrams := nextLeft
-                rightNGrams := nextRight
-                partialConfigs := nextConfigs
-                frontier := nextFrontier
-              }
-              have hng' : ng ∈ nextState.rightNGrams := by
-                dsimp [nextState]
-                simpa [nextRight] using mem_insertAllIfNew_of_mem (base := state.rightNGrams)
-                  (extra := expansion.rightNGrams) hng
-              have hRound' : runRound M bound nextState changed' = .closed finalState := by
-                simpa [nextLeft, nextRight, nextConfigs, nextFrontier, changed', nextState, hstep]
-                  using hRound
-              exact IH hRound' hng'
+  have h := runRound_preserves (M := M) bound state changed
+  rw [hRound] at h; exact h.2.2 ng hng
 
-/--
-If a `runRound` call restarts, any partial configuration already present in the
-input state remains present in the restart state.
-
-Why this is correct:
-- a restart round is still built out of the same `addSuccessors` updates as a
-  closed round;
-- those updates only add to `partialConfigs`.
-
-Proof outline:
-- follow the recursive structure of `runRound`;
-- use `mem_addSuccessors_known_of_mem` in the expansion step.
-
-Proof complexity:
-- medium; parallel to the closed-result preservation theorem.
--/
+/-- A restarting `runRound` preserves previously known partial configurations. -/
 lemma runRound_restart_preserves_partialConfig_mem
     {bound remaining : ℕ} {state restartState : SearchState l s} {changed : Bool}
     {pc : PartialConfig l s}
     (hRound : runRound M bound state changed = .restart remaining restartState)
     (hpc : pc ∈ state.partialConfigs) :
     pc ∈ restartState.partialConfigs := by
-  induction bound generalizing state changed remaining restartState with
-  | zero =>
-      cases hfrontier : state.frontier with
-      | nil =>
-          cases changed <;> simp [runRound, hfrontier] at hRound
-          rcases hRound with ⟨rfl, rfl⟩
-          exact hpc
-      | cons hd tl =>
-          simp [runRound, hfrontier] at hRound
-  | succ bound IH =>
-      cases hfrontier : state.frontier with
-      | nil =>
-          cases changed <;> simp [runRound, hfrontier] at hRound
-          rcases hRound with ⟨rfl, rfl⟩
-          exact hpc
-      | cons hd tl =>
-          unfold runRound at hRound
-          rw [hfrontier] at hRound
-          cases hstep : stepPartialConfig M state.leftNGrams state.rightNGrams hd with
-          | haltingEdge =>
-              simp [hstep] at hRound
-          | advanced expansion =>
-              set nextLeft := insertAllIfNew state.leftNGrams expansion.leftNGrams with hnextLeft
-              set nextRight := insertAllIfNew state.rightNGrams expansion.rightNGrams with hnextRight
-              set nextConfigs := (addSuccessors state.partialConfigs tl expansion.successors).1 with hnextConfigs
-              set nextFrontier := (addSuccessors state.partialConfigs tl expansion.successors).2 with hnextFrontier
-              set changed' :=
-                changed ||
-                nextLeft.size ≠ state.leftNGrams.size ||
-                nextRight.size ≠ state.rightNGrams.size with hchanged'
-              let nextState : SearchState l s := {
-                leftNGrams := nextLeft
-                rightNGrams := nextRight
-                partialConfigs := nextConfigs
-                frontier := nextFrontier
-              }
-              have hpc' : pc ∈ nextState.partialConfigs := by
-                dsimp [nextState]
-                simpa [nextConfigs] using mem_addSuccessors_known_of_mem (known := state.partialConfigs)
-                  (frontier := tl) (successors := expansion.successors) hpc
-              have hRound' : runRound M bound nextState changed' = .restart remaining restartState := by
-                simpa [nextLeft, nextRight, nextConfigs, nextFrontier, changed', nextState, hstep]
-                  using hRound
-              exact IH hRound' hpc'
+  have h := runRound_preserves (M := M) bound state changed
+  rw [hRound] at h; exact h.1 pc hpc
 
-/--
-If a `runRound` call restarts, any left `n`-gram already present in the input
-state remains present in the restart state.
-
-Why this is correct:
-- restart rounds update `leftNGrams` only via `insertAllIfNew`;
-- those updates never remove existing elements.
-
-Proof outline:
-- follow the recursive structure of `runRound`;
-- use `mem_insertAllIfNew_of_mem` whenever the left side is updated.
-
-Proof complexity:
-- medium; parallel to the closed-result left-side preservation theorem.
--/
+/-- A restarting `runRound` preserves previously known left `n`-grams. -/
 lemma runRound_restart_preserves_leftNGram_mem
     {bound remaining : ℕ} {state restartState : SearchState l s} {changed : Bool}
     {ng : NGram s}
     (hRound : runRound M bound state changed = .restart remaining restartState)
     (hng : ng ∈ state.leftNGrams) :
     ng ∈ restartState.leftNGrams := by
-  induction bound generalizing state changed remaining restartState with
-  | zero =>
-      cases hfrontier : state.frontier with
-      | nil =>
-          cases changed <;> simp [runRound, hfrontier] at hRound
-          rcases hRound with ⟨rfl, rfl⟩
-          exact hng
-      | cons hd tl =>
-          simp [runRound, hfrontier] at hRound
-  | succ bound IH =>
-      cases hfrontier : state.frontier with
-      | nil =>
-          cases changed <;> simp [runRound, hfrontier] at hRound
-          rcases hRound with ⟨rfl, rfl⟩
-          exact hng
-      | cons hd tl =>
-          unfold runRound at hRound
-          rw [hfrontier] at hRound
-          cases hstep : stepPartialConfig M state.leftNGrams state.rightNGrams hd with
-          | haltingEdge =>
-              simp [hstep] at hRound
-          | advanced expansion =>
-              set nextLeft := insertAllIfNew state.leftNGrams expansion.leftNGrams with hnextLeft
-              set nextRight := insertAllIfNew state.rightNGrams expansion.rightNGrams with hnextRight
-              set nextConfigs := (addSuccessors state.partialConfigs tl expansion.successors).1 with hnextConfigs
-              set nextFrontier := (addSuccessors state.partialConfigs tl expansion.successors).2 with hnextFrontier
-              set changed' :=
-                changed ||
-                nextLeft.size ≠ state.leftNGrams.size ||
-                nextRight.size ≠ state.rightNGrams.size with hchanged'
-              let nextState : SearchState l s := {
-                leftNGrams := nextLeft
-                rightNGrams := nextRight
-                partialConfigs := nextConfigs
-                frontier := nextFrontier
-              }
-              have hng' : ng ∈ nextState.leftNGrams := by
-                dsimp [nextState]
-                simpa [nextLeft] using mem_insertAllIfNew_of_mem (base := state.leftNGrams)
-                  (extra := expansion.leftNGrams) hng
-              have hRound' : runRound M bound nextState changed' = .restart remaining restartState := by
-                simpa [nextLeft, nextRight, nextConfigs, nextFrontier, changed', nextState, hstep]
-                  using hRound
-              exact IH hRound' hng'
+  have h := runRound_preserves (M := M) bound state changed
+  rw [hRound] at h; exact h.2.1 ng hng
 
-/--
-If a `runRound` call restarts, any right `n`-gram already present in the input
-state remains present in the restart state.
-
-Why this is correct:
-- restart rounds update `rightNGrams` only via `insertAllIfNew`;
-- those updates never remove existing elements.
-
-Proof outline:
-- follow the recursive structure of `runRound`;
-- use `mem_insertAllIfNew_of_mem` whenever the right side is updated.
-
-Proof complexity:
-- medium; parallel to the closed-result right-side preservation theorem.
--/
+/-- A restarting `runRound` preserves previously known right `n`-grams. -/
 lemma runRound_restart_preserves_rightNGram_mem
     {bound remaining : ℕ} {state restartState : SearchState l s} {changed : Bool}
     {ng : NGram s}
     (hRound : runRound M bound state changed = .restart remaining restartState)
     (hng : ng ∈ state.rightNGrams) :
     ng ∈ restartState.rightNGrams := by
-  induction bound generalizing state changed remaining restartState with
-  | zero =>
-      cases hfrontier : state.frontier with
-      | nil =>
-          cases changed <;> simp [runRound, hfrontier] at hRound
-          rcases hRound with ⟨rfl, rfl⟩
-          exact hng
-      | cons hd tl =>
-          simp [runRound, hfrontier] at hRound
-  | succ bound IH =>
-      cases hfrontier : state.frontier with
-      | nil =>
-          cases changed <;> simp [runRound, hfrontier] at hRound
-          rcases hRound with ⟨rfl, rfl⟩
-          exact hng
-      | cons hd tl =>
-          unfold runRound at hRound
-          rw [hfrontier] at hRound
-          cases hstep : stepPartialConfig M state.leftNGrams state.rightNGrams hd with
-          | haltingEdge =>
-              simp [hstep] at hRound
-          | advanced expansion =>
-              set nextLeft := insertAllIfNew state.leftNGrams expansion.leftNGrams with hnextLeft
-              set nextRight := insertAllIfNew state.rightNGrams expansion.rightNGrams with hnextRight
-              set nextConfigs := (addSuccessors state.partialConfigs tl expansion.successors).1 with hnextConfigs
-              set nextFrontier := (addSuccessors state.partialConfigs tl expansion.successors).2 with hnextFrontier
-              set changed' :=
-                changed ||
-                nextLeft.size ≠ state.leftNGrams.size ||
-                nextRight.size ≠ state.rightNGrams.size with hchanged'
-              let nextState : SearchState l s := {
-                leftNGrams := nextLeft
-                rightNGrams := nextRight
-                partialConfigs := nextConfigs
-                frontier := nextFrontier
-              }
-              have hng' : ng ∈ nextState.rightNGrams := by
-                dsimp [nextState]
-                simpa [nextRight] using mem_insertAllIfNew_of_mem (base := state.rightNGrams)
-                  (extra := expansion.rightNGrams) hng
-              have hRound' : runRound M bound nextState changed' = .restart remaining restartState := by
-                simpa [nextLeft, nextRight, nextConfigs, nextFrontier, changed', nextState, hstep]
-                  using hRound
-              exact IH hRound' hng'
+  have h := runRound_preserves (M := M) bound state changed
+  rw [hRound] at h; exact h.2.2 ng hng
 
-/--
-Successful `runSearchOuter` preserves previously known partial configurations.
+private lemma runSearchOuter_preserves :
+    ∀ {rounds remaining : ℕ} {state finalState : SearchState l s},
+      runSearchOuter M rounds remaining state = .closed finalState → StateSub state finalState
+  | 0, _, _, _, h => by cases h
+  | rounds + 1, remaining, state, finalState, h => by
+      unfold runSearchOuter at h
+      have hp := runRound_preserves (M := M) remaining state false
+      cases hRound : runRound M remaining state false with
+      | closed roundState =>
+          rw [hRound] at h hp; cases h; exact hp
+      | haltingEdge | timeout =>
+          rw [hRound] at h; cases h
+      | restart remaining' restartState =>
+          rw [hRound] at h hp
+          exact hp.trans (runSearchOuter_preserves h)
 
-Why this is correct:
-- `runSearchOuter` either returns the current round result directly or continues
-  from a `.restart` state produced by `runRound`;
-- every such restart state still contains all earlier known partial configurations.
-
-Proof outline:
-- induct over the outer-loop recursion;
-- use `runRound_closed_preserves_partialConfig_mem` in the closed branch and the
-  induction hypothesis in the restart branch.
-
-Proof complexity:
-- medium; this depends on the round-level preservation theorem and the control
-  flow of the outer loop.
--/
+/-- Successful `runSearchOuter` preserves previously known partial configurations. -/
 lemma runSearchOuter_closed_preserves_partialConfig_mem
     {rounds remaining : ℕ} {state finalState : SearchState l s} {pc : PartialConfig l s}
     (hSearch : runSearchOuter M rounds remaining state = .closed finalState)
     (hpc : pc ∈ state.partialConfigs) :
-    pc ∈ finalState.partialConfigs := by
-  revert remaining state finalState hSearch hpc
-  induction rounds with
-  | zero =>
-      intro remaining state finalState hSearch hpc
-      simp [runSearchOuter] at hSearch
-  | succ rounds IH =>
-      intro remaining state finalState hSearch hpc
-      unfold runSearchOuter at hSearch
-      cases hRound : runRound M remaining state false with
-      | closed roundState =>
-          simp [hRound] at hSearch
-          cases hSearch
-          exact runRound_closed_preserves_partialConfig_mem (l := l) (s := s) (M := M) hRound hpc
-      | haltingEdge =>
-          simp [hRound] at hSearch
-      | timeout =>
-          simp [hRound] at hSearch
-      | restart remaining' restartState =>
-          simp [hRound] at hSearch
-          exact IH (remaining := remaining') (state := restartState) (finalState := finalState) hSearch
-            (runRound_restart_preserves_partialConfig_mem (l := l) (s := s) (M := M) hRound hpc)
+    pc ∈ finalState.partialConfigs :=
+  (runSearchOuter_preserves hSearch).1 pc hpc
 
-/--
-Successful `runSearchOuter` preserves previously known left `n`-grams.
-
-Why this is correct:
-- this is the outer-loop lift of `runRound_closed_preserves_leftNGram_mem`.
-
-Proof outline:
-- induct over the outer-loop recursion;
-- use the round-level preservation theorem in the closed branch and the induction
-  hypothesis across restart states.
-
-Proof complexity:
-- medium; parallel to the partial-config version.
--/
+/-- Successful `runSearchOuter` preserves previously known left `n`-grams. -/
 lemma runSearchOuter_closed_preserves_leftNGram_mem
     {rounds remaining : ℕ} {state finalState : SearchState l s} {ng : NGram s}
     (hSearch : runSearchOuter M rounds remaining state = .closed finalState)
     (hng : ng ∈ state.leftNGrams) :
-    ng ∈ finalState.leftNGrams := by
-  revert remaining state finalState hSearch hng
-  induction rounds with
-  | zero =>
-      intro remaining state finalState hSearch hng
-      simp [runSearchOuter] at hSearch
-  | succ rounds IH =>
-      intro remaining state finalState hSearch hng
-      unfold runSearchOuter at hSearch
-      cases hRound : runRound M remaining state false with
-      | closed roundState =>
-          simp [hRound] at hSearch
-          cases hSearch
-          exact runRound_closed_preserves_leftNGram_mem (l := l) (s := s) (M := M) hRound hng
-      | haltingEdge =>
-          simp [hRound] at hSearch
-      | timeout =>
-          simp [hRound] at hSearch
-      | restart remaining' restartState =>
-          simp [hRound] at hSearch
-          exact IH (remaining := remaining') (state := restartState) (finalState := finalState) hSearch
-            (runRound_restart_preserves_leftNGram_mem (l := l) (s := s) (M := M) hRound hng)
+    ng ∈ finalState.leftNGrams :=
+  (runSearchOuter_preserves hSearch).2.1 ng hng
 
-/--
-Successful `runSearchOuter` preserves previously known right `n`-grams.
-
-Why this is correct:
-- this is the outer-loop lift of `runRound_closed_preserves_rightNGram_mem`.
-
-Proof outline:
-- induct over the outer-loop recursion;
-- use the round-level preservation theorem in the closed branch and the induction
-  hypothesis across restart states.
-
-Proof complexity:
-- medium; parallel to the left-side version.
--/
+/-- Successful `runSearchOuter` preserves previously known right `n`-grams. -/
 lemma runSearchOuter_closed_preserves_rightNGram_mem
     {rounds remaining : ℕ} {state finalState : SearchState l s} {ng : NGram s}
     (hSearch : runSearchOuter M rounds remaining state = .closed finalState)
     (hng : ng ∈ state.rightNGrams) :
-    ng ∈ finalState.rightNGrams := by
-  revert remaining state finalState hSearch hng
-  induction rounds with
-  | zero =>
-      intro remaining state finalState hSearch hng
-      simp [runSearchOuter] at hSearch
-  | succ rounds IH =>
-      intro remaining state finalState hSearch hng
-      unfold runSearchOuter at hSearch
-      cases hRound : runRound M remaining state false with
-      | closed roundState =>
-          simp [hRound] at hSearch
-          cases hSearch
-          exact runRound_closed_preserves_rightNGram_mem (l := l) (s := s) (M := M) hRound hng
-      | haltingEdge =>
-          simp [hRound] at hSearch
-      | timeout =>
-          simp [hRound] at hSearch
-      | restart remaining' restartState =>
-          simp [hRound] at hSearch
-          exact IH (remaining := remaining') (state := restartState) (finalState := finalState) hSearch
-            (runRound_restart_preserves_rightNGram_mem (l := l) (s := s) (M := M) hRound hng)
+    ng ∈ finalState.rightNGrams :=
+  (runSearchOuter_preserves hSearch).2.2 ng hng
 
-/--
-Successful `runSearch` preserves previously known partial configurations.
-
-Why this is correct:
-- `runSearch` is just repeated `runRound` calls through `runSearchOuter`;
-- each successful closed result is reached through states that only grow their
-  known partial configurations.
-
-Proof outline:
-- prove the analogous theorem for `runSearchOuter`;
-- specialize it to `runSearch`.
-
-Proof complexity:
-- medium; depends on the `runRound` preservation theorem and the outer-loop
-  control flow.
--/
+/-- Successful `runSearch` preserves previously known partial configurations. -/
 lemma runSearch_closed_preserves_partialConfig_mem
     (cfg : NGramCPSConfig) {finalState : SearchState l s} {pc : PartialConfig l s}
     (hSearch : runSearch M cfg.bound (initialState cfg) = .closed finalState)
     (hpc : pc ∈ (initialState (l := l) (s := s) cfg).partialConfigs) :
-    pc ∈ finalState.partialConfigs := by
-  exact runSearchOuter_closed_preserves_partialConfig_mem (l := l) (s := s) (M := M)
-    (state := initialState cfg) (remaining := cfg.bound) hSearch hpc
+    pc ∈ finalState.partialConfigs :=
+  runSearchOuter_closed_preserves_partialConfig_mem (M := M) hSearch hpc
 
-/--
-Successful `runSearch` preserves previously known left `n`-grams.
-
-Why this is correct:
-- this is the outer-loop lift of `runRound_closed_preserves_leftNGram_mem`.
-
-Proof outline:
-- follow the outer-loop recursion through `runSearchOuter`;
-- use the round-level preservation theorem in the closed branch.
-
-Proof complexity:
-- medium; algorithmic and parallel to the partial-config version.
--/
+/-- Successful `runSearch` preserves previously known left `n`-grams. -/
 lemma runSearch_closed_preserves_leftNGram_mem
     (cfg : NGramCPSConfig) {finalState : SearchState l s} {ng : NGram s}
     (hSearch : runSearch M cfg.bound (initialState cfg) = .closed finalState)
     (hng : ng ∈ (initialState (l := l) (s := s) cfg).leftNGrams) :
-    ng ∈ finalState.leftNGrams := by
-  exact runSearchOuter_closed_preserves_leftNGram_mem (l := l) (s := s) (M := M)
-    (state := initialState cfg) (remaining := cfg.bound) hSearch hng
+    ng ∈ finalState.leftNGrams :=
+  runSearchOuter_closed_preserves_leftNGram_mem (M := M) hSearch hng
 
-/--
-Successful `runSearch` preserves previously known right `n`-grams.
-
-Why this is correct:
-- this is the outer-loop lift of `runRound_closed_preserves_rightNGram_mem`.
-
-Proof outline:
-- follow the outer-loop recursion through `runSearchOuter`;
-- use the round-level preservation theorem in the closed branch.
-
-Proof complexity:
-- medium; algorithmic and parallel to the left-side theorem.
--/
+/-- Successful `runSearch` preserves previously known right `n`-grams. -/
 lemma runSearch_closed_preserves_rightNGram_mem
     (cfg : NGramCPSConfig) {finalState : SearchState l s} {ng : NGram s}
     (hSearch : runSearch M cfg.bound (initialState cfg) = .closed finalState)
     (hng : ng ∈ (initialState (l := l) (s := s) cfg).rightNGrams) :
-    ng ∈ finalState.rightNGrams := by
-  exact runSearchOuter_closed_preserves_rightNGram_mem (l := l) (s := s) (M := M)
-    (state := initialState cfg) (remaining := cfg.bound) hSearch hng
+    ng ∈ finalState.rightNGrams :=
+  runSearchOuter_closed_preserves_rightNGram_mem (M := M) hSearch hng
 
 end NGramCPS
