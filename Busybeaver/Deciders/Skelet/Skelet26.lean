@@ -436,15 +436,20 @@ lemma prepare_K (n : Num) (hn : 0 < (n : ℕ)) : ∃ (k : ℕ) (n' : Num),
     K n = (Lk (binMin k) : List (Symbol 1)) ++
         ListBlank.cons 𝟘 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (K n'))))
       ∧ (n : ℕ) = 2 ^ k + 2 ^ (k + 1) * (n' : ℕ) := by
-  obtain ⟨p, rfl⟩ : ∃ p, n = Num.pos p := by
-    cases n <;> aesop;
-  induction p using PosNum.recOn <;> simp_all +decide [ pow_succ' ];
-  · exists 0, 0;
-  · rename_i p ih; use 0, Num.pos p; simp +decide [*] ;
-    exact ⟨ ListBlank.ext (congrFun rfl) , by ring ⟩;
-  · rename_i p hp;
-    obtain ⟨ k, n', hk, hn' ⟩ := hp; use k + 1, n'; simp_all +decide [ pow_succ', mul_assoc ] ;
-    simp_all +decide [ K, K', binMin, Lk ] ; ring
+  cases n with
+  | zero => exact absurd hn (Nat.lt_irrefl 0)
+  | pos p =>
+    clear hn
+    induction p using PosNum.recOn with
+    | one => exact ⟨0, 0, by simp [K, K', binMin, Lk], rfl⟩
+    | bit1 p _ => exact ⟨0, .pos p, rfl, by simp only [Num.cast_pos, PosNum.cast_bit1]; omega⟩
+    | bit0 p ih =>
+      obtain ⟨k, n', hk, hn'⟩ := ih
+      refine ⟨k + 1, n', ?_, ?_⟩
+      · simp only [K, K', binMin, Lk, ListBlank.append_cons] at hk ⊢
+        rw [hk]
+      · simp only [Num.cast_pos, PosNum.cast_bit0, pow_succ', mul_assoc] at hn' ⊢
+        omega
 
 open Deciders.Skelet.FixedBin in
 /-- Coq `prepare_J`. -/

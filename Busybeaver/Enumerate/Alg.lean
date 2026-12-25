@@ -402,7 +402,9 @@ theorem correct
     have hTerm : terminating_children M =
         (terminating_children M).filter (·.M.get C.state C.tape.head = .halt) ∪
         (terminating_children M).filter (·.M.get C.state C.tape.head ≠ .halt) := by
-      ext T; simp only [Finset.mem_union, Finset.mem_filter]; tauto
+      ext T
+      simp only [Finset.mem_union, Finset.mem_filter]
+      exact ⟨fun h => (em _).imp (And.intro h) (And.intro h), fun h => h.elim And.left And.left⟩
     rw [hTerm, Busybeaver'.union_max]
     have hSameM : Busybeaver' l s ((terminating_children M).filter (·.M.get C.state C.tape.head = .halt)) = nh := by
       refine Busybeaver'.eq_of_all_eq
