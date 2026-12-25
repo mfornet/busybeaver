@@ -1409,7 +1409,7 @@ lemma add_subst {a b c : HN} (h : add a b = some c) (m : ℕ) :
     c.subst m = a.subst m + b.subst m := by
   cases a <;> cases b <;>
     simp only [add, Option.some.injEq, reduceCtorEq] at h <;>
-    (try cases h) <;> simp [subst] <;> omega
+    cases h <;> simp [subst] <;> omega
 
 lemma pos?_subst {v n : HN} (h : pos? v = some n) (m : ℕ) :
     v.subst m = n.subst m + 1 := by
@@ -1966,7 +1966,6 @@ lemma simpleStepH_sound {c c' : HConf} (h : simpleStepH c = some c')
          hetLiftSimp
          try rw [substL_lxsH _ _ hw]
          try rw [substR_rxsH _ _ hw]
-         try rw [substL_FlsH _ _ hw]
          try rw [substL_GlsH _ _ hw]
          try rw [substR_GrsH _ _ hw]
          try rw [substL_HlsH _ _ hw]
@@ -1977,7 +1976,7 @@ lemma simpleStepH_sound {c c' : HConf} (h : simpleStepH c = some c')
          hetLiftSimp
          try rw [substL_lxsH _ _ hw]
          try rw [substR_rxsH _ _ hw]
-         try rw [HN.pos?_subst hn _]
+         rw [HN.pos?_subst hn _]
          hetDispatch)
       | simp at h
 

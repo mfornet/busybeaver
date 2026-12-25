@@ -368,7 +368,7 @@ lemma D_next (m : PosNum) : ∃ m' : PosNum, D 0 m -[M]->+ D 0 m' := by
       rw [hsucc];
       simp +arith +decide [ Num.cast_succ, addN_cast ]
     have hpos : 0 < ((Num.succ (b m : Num) : Num) : ℕ) := by
-      grind +suggestions
+      simp [Num.cast_succ]
     obtain ⟨m', hsteps⟩ := do_reset (Num.succ (b m : Num)) m'' 1 hle hpos
     use m';
     have c2 : D (b m : Num) (addN (b m) m) -[M]->+ E (Num.succ (b m : Num)) 1 m'' := start_reset' (b m : Num) hall;

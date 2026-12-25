@@ -22,10 +22,8 @@ by {
     · rename_i heq
       split at heq <;> simp_all
     · rename_i heq
-      split at heq <;> {
-        cases heq
-        try simp_all
-      }
+      split at heq <;> cases heq
+      simp_all
 }
 
 lemma involutive: Function.Involutive (α:=Machine l s) (Machine.perm · q q') := by

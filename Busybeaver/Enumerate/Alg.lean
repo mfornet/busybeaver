@@ -604,7 +604,7 @@ by match hM'C: M'.get C.state C.tape.head with
 
   use M'
   constructor
-  · constructor
+  · exact Isomorph.refl _
   · intro lab' sym'
     specialize hM' lab' sym'
     simp

@@ -166,7 +166,7 @@ instance : BlankSymbol (Symbol s) := ⟨default⟩
 
 @[simp]
 lemma Finset.mem_fold_union [DecidableEq α] [DecidableEq β] {f: α → Finset β} {S: Finset α} {b : β}:
-  b ∈ Finset.fold Union.union ∅ f S ↔ ∃ a ∈ S, b ∈ f a :=
+  b ∈ Finset.fold Max.max ∅ f S ↔ ∃ a ∈ S, b ∈ f a :=
 by induction S using Finset.induction with
 | empty => simp
 | @insert A S _ IH => simp [IH]

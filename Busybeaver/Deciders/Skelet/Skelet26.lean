@@ -510,8 +510,9 @@ lemma step_reset0 (n : Num) (m : PosNum) (a : Symbol 1) (hinv : (n : ℕ) ≤ b 
     nlinarith [ Nat.sub_add_cancel ( show 1 ≤ 2 ^ k from Nat.one_le_pow _ _ ( by decide ) ), Nat.sub_add_cancel ( show 2 ^ k - 1 ≤ b m from by omega ), pow_pos ( show 0 < 2 by decide ) k, pow_succ' 2 k ];
   · refine' ⟨ _, 2 * k, b ( f1 m a k ), _, _ ⟩ <;> norm_num [ b_pow4 ];
     · have h_pow4_ge_two : ∀ k : ℕ, ∀ y : PosNum, 2 ≤ (y : ℕ) → 2 ≤ (pow4 k y : ℕ) := by
-        intro k y hy; induction' k with k ih <;> simp_all +decide [ pow_succ', pow4 ] ;
-        grind +suggestions;
+        intro k y hy; induction' k with k ih generalizing y
+        · exact hy
+        · exact ih y.bit0.bit0 (by simp only [PosNum.cast_bit0]; omega)
       exact h_pow4_ge_two k _ ( by
         cases a ; simp +decide [ f ] );
     · rw [ b_succ ];
@@ -522,7 +523,10 @@ lemma step_reset0 (n : Num) (m : PosNum) (a : Symbol 1) (hinv : (n : ℕ) ≤ b 
     · -- By definition of $f1$, we know that $b (f1 m a k) \geq 2 * b t$.
       have hbf1 : b (f1 m a k) ≥ 2 * b (addN (2^k - 1) m) := by
         unfold f1; split_ifs <;> simp_all +decide [ b ] ;
-      grind +suggestions
+      have hbt : b (addN (2^k - 1) m) = b m - (2^k - 1) := by
+        apply b_add; omega
+      have hpow : 1 ≤ 2 ^ k := Nat.one_le_pow k 2 zero_lt_two
+      omega
 
 /-! ## Reset cycle and non-halting (Coq `start_reset0` … `nonhalt`) -/
 
