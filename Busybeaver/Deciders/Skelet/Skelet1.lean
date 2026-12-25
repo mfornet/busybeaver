@@ -841,12 +841,12 @@ inductive Lsym
   | xs (n : ℕ) | D | P | C0 | C1 | C2 | C3
   | F0 | F1 | F2 | F3 | G0 | G1 | G2
   | Fs (n : ℕ) | Gs (n : ℕ) | Hs (n : ℕ)
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 /-- Right-tape symbols (Coq `rsym`), head-nearest first. -/
 inductive Rsym
   | xs (n : ℕ) | D | C | P | Gs (n : ℕ)
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 /-- Concrete block a left symbol expands to (spliced head-nearest). -/
 def Lsym.block : Lsym → List (Symbol 1)
@@ -874,7 +874,7 @@ def liftRight : List Rsym → ListBlank (Symbol 1)
 
 /-- Head direction of a symbolic configuration. -/
 inductive Dir | left | right
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 /-- A symbolic configuration: head direction + both symbolic tape sides. -/
 structure SConf where
@@ -928,57 +928,51 @@ prepended to the head (Coq `lift_lxs`, …), regardless of count merging. -/
 
 lemma lift_lxs (n : ℕ) (l : List Lsym) :
     liftLeft (lxs n l) = blkPow xB n ++ liftLeft l := by
-  cases n with
-  | zero => simp [lxs, blkPow_zero]
-  | succ n =>
-    cases l with
-    | nil => simp [lxs, liftLeft, Lsym.block]
-    | cons s l => cases s <;> simp [lxs, liftLeft, Lsym.block, blkPow_add, List.append_assoc, ListBlank.append_assoc']
+  unfold lxs; split
+  · next h => subst h; rw [blkPow_zero, ListBlank.append_empty]
+  · split
+    · rw [liftLeft, Lsym.block, liftLeft, Lsym.block, blkPow_add, ListBlank.append_assoc']
+    · rfl
 
 lemma lift_rxs (n : ℕ) (r : List Rsym) :
     liftRight (rxs n r) = blkPow xB n ++ liftRight r := by
-  cases n with
-  | zero => simp [rxs, blkPow_zero]
-  | succ n =>
-    cases r with
-    | nil => simp [rxs, liftRight, Rsym.block]
-    | cons s r => cases s <;> simp [rxs, liftRight, Rsym.block, blkPow_add, List.append_assoc, ListBlank.append_assoc']
+  unfold rxs; split
+  · next h => subst h; rw [blkPow_zero, ListBlank.append_empty]
+  · split
+    · rw [liftRight, Rsym.block, liftRight, Rsym.block, blkPow_add, ListBlank.append_assoc']
+    · rfl
 
 lemma lift_Fls (n : ℕ) (l : List Lsym) :
     liftLeft (Fls n l) = blkPow FlB n ++ liftLeft l := by
-  cases n with
-  | zero => simp [Fls, blkPow_zero]
-  | succ n =>
-    cases l with
-    | nil => simp [Fls, liftLeft, Lsym.block]
-    | cons s l => cases s <;> simp [Fls, liftLeft, Lsym.block, blkPow_add, List.append_assoc, ListBlank.append_assoc']
+  unfold Fls; split
+  · next h => subst h; rw [blkPow_zero, ListBlank.append_empty]
+  · split
+    · rw [liftLeft, Lsym.block, liftLeft, Lsym.block, blkPow_add, ListBlank.append_assoc']
+    · rfl
 
 lemma lift_Gls (n : ℕ) (l : List Lsym) :
     liftLeft (Gls n l) = blkPow GlB n ++ liftLeft l := by
-  cases n with
-  | zero => simp [Gls, blkPow_zero]
-  | succ n =>
-    cases l with
-    | nil => simp [Gls, liftLeft, Lsym.block]
-    | cons s l => cases s <;> simp [Gls, liftLeft, Lsym.block, blkPow_add, List.append_assoc, ListBlank.append_assoc']
+  unfold Gls; split
+  · next h => subst h; rw [blkPow_zero, ListBlank.append_empty]
+  · split
+    · rw [liftLeft, Lsym.block, liftLeft, Lsym.block, blkPow_add, ListBlank.append_assoc']
+    · rfl
 
 lemma lift_Grs (n : ℕ) (r : List Rsym) :
     liftRight (Grs n r) = blkPow GrB n ++ liftRight r := by
-  cases n with
-  | zero => simp [Grs, blkPow_zero]
-  | succ n =>
-    cases r with
-    | nil => simp [Grs, liftRight, Rsym.block]
-    | cons s r => cases s <;> simp [Grs, liftRight, Rsym.block, blkPow_add, List.append_assoc, ListBlank.append_assoc']
+  unfold Grs; split
+  · next h => subst h; rw [blkPow_zero, ListBlank.append_empty]
+  · split
+    · rw [liftRight, Rsym.block, liftRight, Rsym.block, blkPow_add, ListBlank.append_assoc']
+    · rfl
 
 lemma lift_Hls (n : ℕ) (l : List Lsym) :
     liftLeft (Hls n l) = blkPow HlB n ++ liftLeft l := by
-  cases n with
-  | zero => simp [Hls, blkPow_zero]
-  | succ n =>
-    cases l with
-    | nil => simp [Hls, liftLeft, Lsym.block]
-    | cons s l => cases s <;> simp [Hls, liftLeft, Lsym.block, blkPow_add, List.append_assoc, ListBlank.append_assoc']
+  unfold Hls; split
+  · next h => subst h; rw [blkPow_zero, ListBlank.append_empty]
+  · split
+    · rw [liftLeft, Lsym.block, liftLeft, Lsym.block, blkPow_add, ListBlank.append_assoc']
+    · rfl
 
 /-- Peel one `x` off the front of a right tape (Coq `unrxs`); a `G` block is first
 expanded to its `x…Dr…` spelling.  The head must carry a positive count (matched
@@ -1113,51 +1107,59 @@ lemma rule_F3' (n : ℕ) (l r : ListBlank (Symbol 1)) :
 attribute [irreducible]
   xB DlB DrB C0B C1B C2B C3B PB F0B F1B F2B F3B G0B G1B G2B GrB GlB HlB FlB
 
-/-- Discharge one reached `simple_step_spec` case: expand `lift` through the head
-symbols and count-merging constructors, rewrite any peeled `unrxs` tail, then
-apply the matching shift rule. -/
-local macro "solveStep" : tactic => `(tactic|
+/-- Discharge one reached `.right` `simple_step_spec` case. -/
+local macro "solveStepR" : tactic => `(tactic|
   (simp only [SConf.lift, liftLeft, liftRight, Lsym.block, Rsym.block,
-      lift_lxs, lift_rxs, lift_Fls, lift_Gls, lift_Grs, lift_Hls,
-      blkPow_succ, blkPow_zero, List.append_nil]
-   try rw [unrxs_spec ‹unrxs _ = some _›]
-   try simp only [← List.append_assoc, ← ListBlank.append_assoc']
+      lift_lxs, lift_rxs, lift_Fls, lift_Gls, lift_Grs, lift_Hls, blkPow_one]
    with_reducible first
-    | exact rule_x_left _ _        | exact rule_D_left _ _        | exact rule_C_left _ _
-    | exact rule_x_right _ _       | exact rule_D_right _ _       | exact rule_C30 _ _
-    | exact rule_C01 _ _           | exact rule_C12 _ _           | exact rule_C23 _ _
-    | exact rule_DC _ _            | exact rule_C2_C _ _          | exact rule_F0 _ _
-    | exact rule_F1 _ _            | exact rule_F2 _ _            | exact rule_F3 _ _
-    | exact rule_C03 _ _           | exact rule_G0 _ _            | exact rule_G1 _ _
-    | exact rule_G2 _ _            | exact rule_P_left _ _        | exact rule_P_P _ _
-    | exact rule_P_x _ _           | exact rule_P_Dx _ _          | exact rule_P_Cx _ _
-    | exact rule_P_DP _ _          | exact rule_P_DDx _ _         | exact rule_P_DCx _ _
-    | exact rule_xR _              | exact rule_DR _              | exact rule_L _
-    | exact rule_P_R _             | exact rule_xn_left _ _ _     | exact rule_xn_right _ _ _
-    | exact rule_P_xn _ _ _        | exact rule_Gn_left _ _ _     | exact rule_Gn_right _ _ _
-    | exact rule_P_DGn _ _ _))
+    | exact rule_xR' _ _ | exact rule_C30' _ _ _ | exact rule_P_Dx' _ _ _
+    | (try rw [unrxs_spec ‹unrxs _ = some _›]
+       try simp only [blkPow_succ, blkPow_zero, List.append_nil,
+         ← List.append_assoc, ← ListBlank.append_assoc']
+       with_reducible first
+        | exact rule_x_right _ _     | exact rule_D_right _ _     | exact rule_C30 _ _
+        | exact rule_DC _ _          | exact rule_C2_C _ _        | exact rule_C03 _ _
+        | exact rule_P_P _ _         | exact rule_P_x _ _         | exact rule_P_Dx _ _
+        | exact rule_P_Cx _ _        | exact rule_P_DP _ _        | exact rule_P_DDx _ _
+        | exact rule_P_DCx _ _       | exact rule_xR _            | exact rule_DR _
+        | exact rule_P_R _           | exact rule_xn_right _ _ _  | exact rule_P_xn _ _ _
+        | exact rule_Gn_right _ _ _  | exact rule_P_DGn _ _ _)))
+
+/-- Discharge one reached `.left` `simple_step_spec` case. -/
+local macro "solveStepL" : tactic => `(tactic|
+  (simp only [SConf.lift, liftLeft, liftRight, Lsym.block, Rsym.block,
+      lift_lxs, lift_rxs, lift_Fls, lift_Gls, lift_Grs, lift_Hls, blkPow_one]
+   with_reducible first
+    | exact rule_F3' _ _ _
+    | (try rw [unrxs_spec ‹unrxs _ = some _›]
+       try simp only [blkPow_succ, blkPow_zero, List.append_nil,
+         ← List.append_assoc, ← ListBlank.append_assoc']
+       with_reducible first
+        | exact rule_x_left _ _      | exact rule_D_left _ _      | exact rule_C_left _ _
+        | exact rule_C01 _ _         | exact rule_C12 _ _         | exact rule_C23 _ _
+        | exact rule_F0 _ _          | exact rule_F1 _ _          | exact rule_F2 _ _
+        | exact rule_F3 _ _          | exact rule_G0 _ _          | exact rule_G1 _ _
+        | exact rule_G2 _ _          | exact rule_P_left _ _      | exact rule_L _
+        | exact rule_xn_left _ _ _   | exact rule_Gn_left _ _ _)))
 
 /-- Soundness of the symbolic simulator (Coq `simple_step_spec`): every symbolic
-macro-step corresponds to a real machine run.  Splits `h` across every
-`simpleStep` case and discharges each with `solveStep` (the `x F3 <` case needs a
-tail-associativity bridge). -/
+macro-step corresponds to a real machine run. -/
 lemma simple_step_spec {c c' : SConf} (h : simpleStep c = some c') :
     c.lift -[M]->* c'.lift := by
   obtain ⟨dir, l, r⟩ := c
-  cases dir <;>
-  · simp only [simpleStep] at h
+  cases dir with
+  | left =>
+    unfold simpleStep at h; dsimp only at h
     repeat' split at h
     all_goals first
-      | (injection h with h; subst h; solveStep)
-      | (injection h with h; subst h
-         -- the guarded mid-sequence cases: match the `lift` form via the primed
-         -- rules (right-associated, count `n+1` folded)
-         simp only [SConf.lift, liftLeft, liftRight, Lsym.block, Rsym.block,
-           lift_lxs, lift_rxs, blkPow_one]
-         first
-           | exact rule_xR' _ _   | exact rule_C30' _ _ _
-           | exact rule_P_Dx' _ _ _ | exact rule_F3' _ _ _)
-      | simp at h
+      | (cases h; done)
+      | (injection h with h; subst h; solveStepL)
+  | right =>
+    unfold simpleStep at h; dsimp only at h
+    repeat' split at h
+    all_goals first
+      | (cases h; done)
+      | (injection h with h; subst h; solveStepR)
 
 /-! ## Stride acceleration
 
@@ -1654,7 +1656,7 @@ sound by substitution-commutation with the concrete layer. -/
 inductive HN
   | pure (k : ℕ)
   | het (k : ℕ)
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 namespace HN
 
@@ -1691,50 +1693,45 @@ def sub : HN → ℕ → HN
 
 lemma add_subst {a b c : HN} (h : add a b = some c) (m : ℕ) :
     c.subst m = a.subst m + b.subst m := by
-  cases a <;> cases b <;>
-    simp only [add, Option.some.injEq, reduceCtorEq] at h <;>
-    cases h <;> simp [subst] <;> omega
+  cases a <;> cases b <;> cases h <;> simp only [subst] <;> omega
 
 lemma pos?_subst {v n : HN} (h : pos? v = some n) (m : ℕ) :
     v.subst m = n.subst m + 1 := by
   cases v with
   | pure k => cases k with
-    | zero => simp [pos?] at h
-    | succ k => simp only [pos?, Option.some.injEq] at h; subst h; simp [subst]
+    | zero => cases h
+    | succ k => cases h; rfl
   | het k => cases k with
-    | zero => simp [pos?] at h
-    | succ k => simp only [pos?, Option.some.injEq] at h; subst h; simp [subst]; omega
+    | zero => cases h
+    | succ k => cases h; rfl
 
 lemma le?_true {n : ℕ} {v : HN} (h : le? n v = some true) (m : ℕ) :
     n ≤ v.subst m := by
   cases v with
-  | pure a => simp only [le?, Option.some.injEq, decide_eq_true_eq] at h; simpa [subst] using h
+  | pure a => injection h with h; exact of_decide_eq_true h
   | het a =>
     simp only [le?] at h
     split at h
-    · rename_i ha; simp [subst]; omega
-    · simp at h
+    · rename_i ha; simp only [subst]; omega
+    · cases h
 
 lemma le?_false {n : ℕ} {v : HN} (h : le? n v = some false) (m : ℕ) :
     ¬ n ≤ v.subst m := by
   cases v with
-  | pure a =>
-    simp only [le?, Option.some.injEq] at h
-    simp only [subst]
-    exact of_decide_eq_false h
+  | pure a => injection h with h; exact of_decide_eq_false h
   | het a =>
     simp only [le?] at h
-    split at h <;> simp at h
+    split at h <;> cases h
 
 lemma sub_subst {n : ℕ} {v : HN} (h : le? n v = some true) (m : ℕ) :
     (v.sub n).subst m = v.subst m - n := by
   cases v with
-  | pure a => simp [sub, subst]
+  | pure a => rfl
   | het a =>
     simp only [le?] at h
     split at h
-    · rename_i ha; simp [sub, subst]; omega
-    · simp at h
+    · rename_i ha; simp only [sub, subst]; omega
+    · cases h
 
 end HN
 
@@ -1744,13 +1741,13 @@ inductive HLsym
   | F0 | F1 | F2 | F3 | G0 | G1 | G2
   | Fs (n : HN) | Gs (n : HN) | Hs (n : HN)
   | tailL
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 /-- Right-tape symbols with het counts, plus the abstract-tail marker. -/
 inductive HRsym
   | xs (n : HN) | D | C | P | Gs (n : HN)
   | tailR
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 /-- Substitute a het left tape: ambient count `m`, tail `lt`.  Counted symbols
 are rebuilt with the *smart* constructors so the result is normalization-
@@ -2118,7 +2115,7 @@ structure HConf where
   dir : Dir
   left : List HLsym
   right : List HRsym
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 /-- Substitute a het configuration. -/
 def HConf.subst (m : ℕ) (lt : List Lsym) (rt : List Rsym) : HConf → SConf
@@ -2187,105 +2184,84 @@ def simpleStepH : HConf → Option HConf
     | .Gs v :: l => (GrsH v r).map fun r => ⟨.left, l, r⟩
     | _ => none
 
-/-- Unfold substitution and lift down to `blkPow`-append form. -/
-local macro "hetLiftSimp" : tactic => `(tactic|
-  simp only [HConf.subst, SConf.lift, substL, substR, liftLeft, liftRight,
+/-- Unfold substitution and lift down to `blkPow`-append form, left-associating
+for the standard (non-primed) shift rules. -/
+local macro "hetNorm" : tactic => `(tactic|
+  (simp only [HConf.subst, SConf.lift, substL, substR, liftLeft, liftRight,
     Lsym.block, Rsym.block, HN.subst_pure, HN.subst_het,
     lift_lxs, lift_rxs, lift_Fls, lift_Gls, lift_Grs, lift_Hls,
-    blkPow_succ, blkPow_zero, blkPow_one, List.append_nil])
+    blkPow_succ, blkPow_zero, blkPow_one, List.append_nil]
+   try simp only [← List.append_assoc, ← ListBlank.append_assoc']))
 
-/-- Normalize the rewritten goal and dispatch the matching `.right` shift rule. -/
+/-- Dispatch the matching non-primed `.right` shift rule (single left-associated pass). -/
 local macro "hetDispatchR" : tactic => `(tactic|
-  (try simp only [lift_lxs, lift_rxs, lift_Fls, lift_Gls, lift_Grs, lift_Hls,
-     HN.subst_pure, HN.subst_het, blkPow_zero, blkPow_one, List.append_nil]
-   try simp only [List.append_assoc, ListBlank.append_assoc']
-   first
-   | (with_reducible first
-    | exact rule_x_right _ _       | exact rule_D_right _ _       | exact rule_C30 _ _
-    | exact rule_DC _ _            | exact rule_C2_C _ _          | exact rule_C03 _ _
-    | exact rule_P_P _ _           | exact rule_P_x _ _           | exact rule_P_Dx _ _
-    | exact rule_P_Cx _ _          | exact rule_P_DP _ _          | exact rule_P_DDx _ _
-    | exact rule_P_DCx _ _         | exact rule_xR _              | exact rule_DR _
-    | exact rule_P_R _             | exact rule_xn_right _ _ _    | exact rule_P_xn _ _ _
-    | exact rule_Gn_right _ _ _    | exact rule_P_DGn _ _ _
-    | exact rule_xR' _ _           | exact rule_C30' _ _ _        | exact rule_P_Dx' _ _ _)
-   | (simp only [← List.append_assoc, ← ListBlank.append_assoc']
-      with_reducible first
-       | exact rule_x_right _ _       | exact rule_D_right _ _       | exact rule_C30 _ _
-       | exact rule_DC _ _            | exact rule_C2_C _ _          | exact rule_C03 _ _
-       | exact rule_P_P _ _           | exact rule_P_x _ _           | exact rule_P_Dx _ _
-       | exact rule_P_Cx _ _          | exact rule_P_DP _ _          | exact rule_P_DDx _ _
-       | exact rule_P_DCx _ _         | exact rule_xR _              | exact rule_DR _
-       | exact rule_P_R _             | exact rule_xn_right _ _ _    | exact rule_P_xn _ _ _
-       | exact rule_Gn_right _ _ _    | exact rule_P_DGn _ _ _
-       | exact rule_xR' _ _           | exact rule_C30' _ _ _        | exact rule_P_Dx' _ _ _)))
+  (with_reducible first
+    | exact rule_x_right _ _     | exact rule_D_right _ _     | exact rule_C30 _ _
+    | exact rule_DC _ _          | exact rule_C2_C _ _        | exact rule_C03 _ _
+    | exact rule_P_P _ _         | exact rule_P_x _ _         | exact rule_P_Dx _ _
+    | exact rule_P_Cx _ _        | exact rule_P_DP _ _        | exact rule_P_DDx _ _
+    | exact rule_P_DCx _ _       | exact rule_xR _            | exact rule_DR _
+    | exact rule_P_R _           | exact rule_xn_right _ _ _  | exact rule_P_xn _ _ _
+    | exact rule_Gn_right _ _ _  | exact rule_P_DGn _ _ _))
 
-/-- Normalize the rewritten goal and dispatch the matching `.left` shift rule. -/
+/-- Dispatch the matching non-primed `.left` shift rule (single left-associated pass). -/
 local macro "hetDispatchL" : tactic => `(tactic|
-  (try simp only [lift_lxs, lift_rxs, lift_Fls, lift_Gls, lift_Grs, lift_Hls,
-     HN.subst_pure, HN.subst_het, blkPow_zero, blkPow_one, List.append_nil]
-   try simp only [List.append_assoc, ListBlank.append_assoc']
-   first
-   | (with_reducible first
-    | exact rule_x_left _ _        | exact rule_D_left _ _        | exact rule_C_left _ _
-    | exact rule_C01 _ _           | exact rule_C12 _ _           | exact rule_C23 _ _
-    | exact rule_F0 _ _            | exact rule_F1 _ _            | exact rule_F2 _ _
-    | exact rule_F3 _ _            | exact rule_G0 _ _            | exact rule_G1 _ _
-    | exact rule_G2 _ _            | exact rule_P_left _ _        | exact rule_L _
-    | exact rule_xn_left _ _ _     | exact rule_Gn_left _ _ _     | exact rule_F3' _ _ _)
-   | (simp only [← List.append_assoc, ← ListBlank.append_assoc']
-      with_reducible first
-       | exact rule_x_left _ _        | exact rule_D_left _ _        | exact rule_C_left _ _
-       | exact rule_C01 _ _           | exact rule_C12 _ _           | exact rule_C23 _ _
-       | exact rule_F0 _ _            | exact rule_F1 _ _            | exact rule_F2 _ _
-       | exact rule_F3 _ _            | exact rule_G0 _ _            | exact rule_G1 _ _
-       | exact rule_G2 _ _            | exact rule_P_left _ _        | exact rule_L _
-       | exact rule_xn_left _ _ _     | exact rule_Gn_left _ _ _     | exact rule_F3' _ _ _)))
+  (with_reducible first
+    | exact rule_x_left _ _      | exact rule_D_left _ _      | exact rule_C_left _ _
+    | exact rule_C01 _ _         | exact rule_C12 _ _         | exact rule_C23 _ _
+    | exact rule_F0 _ _          | exact rule_F1 _ _          | exact rule_F2 _ _
+    | exact rule_F3 _ _          | exact rule_G0 _ _          | exact rule_G1 _ _
+    | exact rule_G2 _ _          | exact rule_P_left _ _      | exact rule_L _
+    | exact rule_xn_left _ _ _   | exact rule_Gn_left _ _ _))
 
 private lemma simpleStepH_sound_right {l : List HLsym} {r : List HRsym} {c' : HConf}
     (h : simpleStepH ⟨.right, l, r⟩ = some c')
     (m : ℕ) (lt : List Lsym) (rt : List Rsym) :
     (HConf.subst m lt rt ⟨.right, l, r⟩).lift -[M]->* (c'.subst m lt rt).lift := by
-  simp only [simpleStepH] at h
+  unfold simpleStepH at h; dsimp only at h
   repeat' split at h
   all_goals first
-    | (injection h with h; subst h; hetLiftSimp; hetDispatchR)
+    | (cases h; done)
+    | (injection h with h; subst h; hetNorm; hetDispatchR)
     | (rw [Option.map_eq_some_iff] at h; obtain ⟨w, hw, h⟩ := h; subst h;
-       hetLiftSimp
+       simp only [HConf.subst, SConf.lift, substL, substR, liftLeft, liftRight]
        try rw [substL_lxsH _ _ hw]
        try rw [substL_GlsH _ _ hw]
        try rw [substL_HlsH _ _ hw]
        try rw [unrxsH_spec hw _ _]
-       hetDispatchR)
+       hetNorm; hetDispatchR)
     | (rw [Option.bind_eq_some_iff] at h; obtain ⟨n, hn, h⟩ := h;
        rw [Option.map_eq_some_iff] at h; obtain ⟨w, hw, h⟩ := h; subst h;
-       hetLiftSimp
+       simp only [HConf.subst, SConf.lift, substL, substR]
        try rw [substL_lxsH _ _ hw]
        try rw [substR_rxsH _ _ hw]
        rw [HN.pos?_subst hn _]
-       hetDispatchR)
-    | simp at h
+       simp only [liftLeft, liftRight, Lsym.block, Rsym.block, HN.subst_pure,
+         lift_lxs, lift_rxs, blkPow_one]
+       with_reducible first
+         | exact rule_xR' _ _ | exact rule_C30' _ _ _ | exact rule_P_Dx' _ _ _)
 
 private lemma simpleStepH_sound_left {l : List HLsym} {r : List HRsym} {c' : HConf}
     (h : simpleStepH ⟨.left, l, r⟩ = some c')
     (m : ℕ) (lt : List Lsym) (rt : List Rsym) :
     (HConf.subst m lt rt ⟨.left, l, r⟩).lift -[M]->* (c'.subst m lt rt).lift := by
-  simp only [simpleStepH] at h
+  unfold simpleStepH at h; dsimp only at h
   repeat' split at h
   all_goals first
-    | (injection h with h; subst h; hetLiftSimp; hetDispatchL)
+    | (cases h; done)
+    | (injection h with h; subst h; hetNorm; hetDispatchL)
     | (rw [Option.map_eq_some_iff] at h; obtain ⟨w, hw, h⟩ := h; subst h;
-       hetLiftSimp
+       simp only [HConf.subst, SConf.lift, substL, substR, liftLeft, liftRight]
        try rw [substR_rxsH _ _ hw]
        try rw [substR_GrsH _ _ hw]
        try rw [unrxsH_spec hw _ _]
-       hetDispatchL)
+       hetNorm; hetDispatchL)
     | (rw [Option.bind_eq_some_iff] at h; obtain ⟨n, hn, h⟩ := h;
        rw [Option.map_eq_some_iff] at h; obtain ⟨w, hw, h⟩ := h; subst h;
-       hetLiftSimp
+       simp only [HConf.subst, SConf.lift, substL]
        rw [substL_lxsH _ _ hw, HN.pos?_subst hn _]
-       hetDispatchL)
-    | simp at h
+       simp only [liftLeft, Lsym.block, lift_lxs]
+       exact rule_F3' _ _ _)
 
 /-- The lift-level soundness of one het simple step (mirror of
 `simple_step_spec` through substitution). -/
@@ -2351,6 +2327,29 @@ lemma stepH_sound {c c' : HConf} {d : ℕ} (h : stepH c = some (c', d))
     rw [hrt0 h2.symm]
     exact simpleStepH_sound hc0 m lt rt
 
+private lemma compose_het_sound {c1 c2 c3 : HConf} {d1 d2 : ℕ}
+    {m : ℕ} {lt : List Lsym} {rt rt' : List Rsym}
+    (h1 : ∀ {rt1}, (d1 = 0 → rt1 = rt) → (1 ≤ d1 → stride 0 d1 rt = some rt1) →
+      (c1.subst m lt rt).lift -[M]->* (c2.subst m lt rt1).lift)
+    (h2 : ∀ {rt1}, (d2 = 0 → rt' = rt1) → (1 ≤ d2 → stride 0 d2 rt1 = some rt') →
+      (c2.subst m lt rt1).lift -[M]->* (c3.subst m lt rt').lift)
+    (hrt0 : d1 + d2 = 0 → rt' = rt) (hrt1 : 1 ≤ d1 + d2 → stride 0 (d1 + d2) rt = some rt') :
+    (c1.subst m lt rt).lift -[M]->* (c3.subst m lt rt').lift := by
+  rcases Nat.eq_zero_or_pos d1 with hd1 | hd1
+  · subst hd1
+    rcases Nat.eq_zero_or_pos d2 with hd2 | hd2
+    · subst hd2
+      have := hrt0 rfl; subst this
+      exact (h1 (fun _ => rfl) (by omega)).trans (h2 (fun _ => rfl) (by omega))
+    · exact (h1 (fun _ => rfl) (by omega)).trans
+        (h2 (by omega) (fun _ => by simpa using hrt1 (by omega)))
+  · rcases Nat.eq_zero_or_pos d2 with hd2 | hd2
+    · subst hd2
+      have hstr : stride 0 d1 rt = some rt' := by simpa using hrt1 (by omega)
+      exact (h1 (by omega) (fun _ => hstr)).trans (h2 (fun _ => rfl) (by omega))
+    · obtain ⟨rmid, hsplit1, hsplit2⟩ := stride_add rt rt' 0 d1 d2 (hrt1 (by omega))
+      exact (h1 (by omega) (fun _ => hsplit1)).trans (h2 (by omega) (fun _ => hsplit2))
+
 /-- Soundness of the iterated het run: `dtot` consumed strides advance the
 abstract tape by `dtot` strides (or leave it unchanged when `dtot = 0`). -/
 lemma hetSteps_sound (n : ℕ) {c c' : HConf} {dtot : ℕ}
@@ -2361,40 +2360,19 @@ lemma hetSteps_sound (n : ℕ) {c c' : HConf} {dtot : ℕ}
   induction n generalizing c dtot rt with
   | zero =>
     simp only [hetSteps, Option.some.injEq] at h
-    injection h with h1 h2
-    subst h1
-    rw [hrt0 h2.symm]
-    exact Machine.EvStep.refl
+    injection h with h1 h2; subst h1
+    rw [hrt0 h2.symm]; exact Machine.EvStep.refl
   | succ n IH =>
     simp only [hetSteps] at h
     rw [Option.bind_eq_some_iff] at h
     obtain ⟨⟨c1, d⟩, he, h⟩ := h
     rw [Option.map_eq_some_iff] at h
     obtain ⟨⟨c2, d'⟩, hrest, heq⟩ := h
-    injection heq with h1 h2
-    subst h1; subst h2
-    rcases Nat.eq_zero_or_pos d with hd | hd
-    · -- simple step: tape family unchanged at this step
-      subst hd
-      rcases Nat.eq_zero_or_pos d' with hd' | hd'
-      · subst hd'
-        have hrteq := hrt0 rfl
-        subst hrteq
-        exact (stepH_sound he m lt (fun _ => rfl) (fun hk => by omega)).trans
-          (IH hrest (fun _ => rfl) (fun hk => by omega))
-      · refine (stepH_sound he m lt (fun _ => rfl) (fun hk => by omega)).trans ?_
-        exact IH hrest (fun h0 => by omega) (fun _ => by simpa using hrt1 (by omega))
-    · rcases Nat.eq_zero_or_pos d' with hd' | hd'
-      · -- final stride: the whole remaining budget is consumed here
-        subst hd'
-        have hstr : stride 0 d rt = some rt' := by simpa using hrt1 (by omega)
-        refine (stepH_sound he m lt (fun h0 => by omega) (fun _ => hstr)).trans ?_
-        exact IH hrest (fun _ => rfl) (fun hk => by omega)
-      · -- middle stride: split the budget via stride_add
-        have hstr : stride 0 (d + d') rt = some rt' := hrt1 (by omega)
-        obtain ⟨rmid, hsplit1, hsplit2⟩ := stride_add rt rt' 0 d d' hstr
-        refine (stepH_sound he m lt (fun h0 => by omega) (fun _ => hsplit1)).trans ?_
-        exact IH hrest (fun h0 => by omega) (fun _ => hsplit2)
+    injection heq with h1 h2; subst h1; subst h2
+    exact compose_het_sound
+      (fun h0 h1 => stepH_sound he m lt h0 h1)
+      (fun h0 h1 => IH hrest h0 h1)
+      hrt0 hrt1
 
 /-! ## The `uni_cycle` certificate -/
 
@@ -2408,6 +2386,15 @@ def ofL : Lsym → HLsym
 
 /-- `Jconst` as a het tape segment. -/
 def JH : List HLsym := Jconst.map ofL
+
+/-- `substL` through the concrete `JH` prefix. -/
+lemma substL_JH (m : ℕ) (lt : List Lsym) (l : List HLsym) :
+    substL m lt (JH ++ l) = Jconst ++ substL m lt l := rfl
+
+/-- `lxs` pushes onto the concrete `Jconst` prefix (head `.D`). -/
+lemma lxs_J (k : ℕ) (hk : k ≠ 0) (X : List Lsym) :
+    lxs k (Jconst ++ X) = .xs k :: Jconst ++ X := by
+  unfold lxs; rw [ite_eq_right hk]; rfl
 
 /-- The `uni_cycle` LHS as a het configuration. -/
 def startHet : HConf :=
@@ -2434,29 +2421,6 @@ def hetStepsBits : ℕ → ℕ → HConf → Option (HConf × ℕ)
           (hetStepsBits k (n / 2) c1).bind fun (c2, d2) =>
             (hetStepsBits k (n / 2) c2).map fun (c3, d3) =>
               (c3, d1 + d2 + d3)
-
-private lemma compose_het_sound {c1 c2 c3 : HConf} {d1 d2 : ℕ}
-    {m : ℕ} {lt : List Lsym} {rt rt' : List Rsym}
-    (h1 : ∀ {rt1}, (d1 = 0 → rt1 = rt) → (1 ≤ d1 → stride 0 d1 rt = some rt1) →
-      (c1.subst m lt rt).lift -[M]->* (c2.subst m lt rt1).lift)
-    (h2 : ∀ {rt1}, (d2 = 0 → rt' = rt1) → (1 ≤ d2 → stride 0 d2 rt1 = some rt') →
-      (c2.subst m lt rt1).lift -[M]->* (c3.subst m lt rt').lift)
-    (hrt0 : d1 + d2 = 0 → rt' = rt) (hrt1 : 1 ≤ d1 + d2 → stride 0 (d1 + d2) rt = some rt') :
-    (c1.subst m lt rt).lift -[M]->* (c3.subst m lt rt').lift := by
-  rcases Nat.eq_zero_or_pos d1 with hd1 | hd1
-  · subst hd1
-    rcases Nat.eq_zero_or_pos d2 with hd2 | hd2
-    · subst hd2
-      have := hrt0 rfl; subst this
-      exact (h1 (fun _ => rfl) (by omega)).trans (h2 (fun _ => rfl) (by omega))
-    · exact (h1 (fun _ => rfl) (by omega)).trans
-        (h2 (by omega) (fun _ => by simpa using hrt1 (by omega)))
-  · rcases Nat.eq_zero_or_pos d2 with hd2 | hd2
-    · subst hd2
-      have hstr : stride 0 d1 rt = some rt' := by simpa using hrt1 (by omega)
-      exact (h1 (by omega) (fun _ => hstr)).trans (h2 (fun _ => rfl) (by omega))
-    · obtain ⟨rmid, hsplit1, hsplit2⟩ := stride_add rt rt' 0 d1 d2 (hrt1 (by omega))
-      exact (h1 (by omega) (fun _ => hsplit1)).trans (h2 (by omega) (fun _ => hsplit2))
 
 lemma hetStepsBits_sound : ∀ (k n : ℕ) {c c' : HConf} {dtot : ℕ},
     hetStepsBits k n c = some (c', dtot) →
@@ -2498,12 +2462,8 @@ lemma substL_start (m : ℕ) (lt : List Lsym) :
     substL m lt startHet.left =
       .D :: .C1 :: .xs (m + (uni_P + 1)) :: Jconst ++ lt := by
   show .D :: .C1 :: lxs (HN.subst m (.het (uni_P + 1))) (substL m lt (JH ++ [.tailL])) = _
-  have hJ : substL m lt (JH ++ [.tailL]) = Jconst ++ lt := rfl
-  rw [hJ, HN.subst_het]
-  refine congrArg _ (congrArg _ ?_)
-  show lxs (m + (uni_P + 1)) (Jconst ++ lt) = .xs (m + (uni_P + 1)) :: Jconst ++ lt
-  unfold lxs
-  rw [ite_eq_right (by unfold uni_P; omega)]
+  rw [substL_JH, HN.subst_het, show substL m lt [.tailL] = lt from rfl,
+    lxs_J _ (Nat.ne_of_gt (Nat.add_pos_right m (Nat.succ_pos _)))]
   rfl
 
 /-- Substituting the end configuration's left tape. -/
@@ -2512,15 +2472,10 @@ lemma substL_end (m : ℕ) (lt : List Lsym) :
       .D :: .C1 :: .xs (m + 1) :: Jconst ++
         ([.xs 10344, .D, .xs 7640, .C2] ++ lt) := by
   show .D :: .C1 :: lxs (HN.subst m (.het 1)) (substL m lt (JH ++ _)) = _
-  have hrest : substL m lt (JH ++
-      [.xs (.pure 10344), .D, .xs (.pure 7640), .C2, .tailL]) =
-      Jconst ++ ([.xs 10344, .D, .xs 7640, .C2] ++ lt) := rfl
-  rw [hrest, HN.subst_het]
-  refine congrArg _ (congrArg _ ?_)
-  show lxs (m + 1) (Jconst ++ ([.xs 10344, .D, .xs 7640, .C2] ++ lt)) =
-    .xs (m + 1) :: Jconst ++ ([.xs 10344, .D, .xs 7640, .C2] ++ lt)
-  unfold lxs
-  rw [ite_eq_right (by omega)]
+  rw [substL_JH, HN.subst_het,
+    show substL m lt [.xs (.pure 10344), .D, .xs (.pure 7640), .C2, .tailL] =
+      [.xs 10344, .D, .xs 7640, .C2] ++ lt from rfl,
+    lxs_J _ (Nat.succ_ne_zero _)]
   rfl
 
 /-- Lift congruence through a common prefix. -/
@@ -2797,17 +2752,6 @@ def tryUniCycleH (c : HConf) : Option HConf :=
         else none
   | _ => none
 
-/-- `substL` through the concrete `JH` prefix. -/
-lemma substL_JH (m : ℕ) (lt : List Lsym) (l : List HLsym) :
-    substL m lt (JH ++ l) = Jconst ++ substL m lt l := rfl
-
-/-- `lxs` pushes onto the concrete `Jconst` prefix (head `.D`). -/
-lemma lxs_J (k : ℕ) (hk : k ≠ 0) (X : List Lsym) :
-    lxs k (Jconst ++ X) = .xs k :: Jconst ++ X := by
-  unfold lxs
-  rw [ite_eq_right hk]
-  rfl
-
 /-- `substL` through the uni-cycle head shape (definitional except the
 `lxs` push). -/
 lemma substL_head (m : ℕ) (lt : List Lsym) (k : ℕ) (hk : k ≠ 0)
@@ -2824,10 +2768,7 @@ lemma substL_xs_pure (m : ℕ) (lt : List Lsym) (k : ℕ) (hk : k ≠ 0)
     substL m lt (.xs (.pure k) :: JH ++ l) =
       .xs k :: Jconst ++ substL m lt l := by
   show lxs (HN.subst m (.pure k)) (substL m lt (JH ++ l)) = _
-  rw [HN.subst_pure, substL_JH]
-  unfold lxs
-  rw [ite_eq_right hk]
-  rfl
+  rw [HN.subst_pure, substL_JH, lxs_J k hk]
 
 /-- Soundness of the het universal-cycle shortcut (mirror of
 `tryUniCycle_spec`; the abstract right tape is untouched: `rt` unchanged). -/
@@ -3470,11 +3411,7 @@ private lemma fullStepsHBits_sound : ∀ (k n : ℕ) {c c' : HConf},
 private def cycleStartH : HConf := ⟨.right, [.C0, .tailL], Kconst.map ofR⟩
 
 private def midLH : HConf :=
-  ⟨.left,
-   ([.C0, .xs 7087, .D, .D, .xs 2179, .C0, .xs 13074, .D, .xs 6275, .C0, .xs 11026, .D,
-    .xs 7299, .C0, .xs 10514, .D, .xs 7555, .C0, .xs 10386, .D, .xs 7619, .C0, .xs 10354, .D,
-    .xs 7635, .C0, .xs 10346, .D, .xs 7639, .C0].map ofL) ++ [.tailL],
-   [.C, .xs (.pure 3851), .P]⟩
+  ⟨.left, ((midL []).left.map ofL) ++ [.tailL], [.C, .xs (.pure 3851), .P]⟩
 
 private def cycleEndH : HConf :=
   ⟨.right, (.C0 :: Fconst).map ofL ++ [.tailL], Kconst.map ofR⟩
