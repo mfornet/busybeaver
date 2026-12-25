@@ -173,7 +173,7 @@ lemma eq_of_all_eq (hSn: S.Nonempty) (hSa: ∀ M ∈ S, M.n = n) : Busybeaver' l
 by induction hSn using Finset.Nonempty.cons_induction <;> simp_all
 
 lemma fold_max_eq_fold_union {S: Finset (Finset (Terminating l s))}: Finset.fold Max.max 0 (Busybeaver' l
-s) S = Busybeaver' l s (Finset.fold Union.union ∅ id S) :=
+s) S = Busybeaver' l s (Finset.fold Max.max ∅ id S) :=
 by induction S using Finset.induction with
 | empty => simp
 | @insert A S _ IH => simp [IH]

@@ -87,10 +87,8 @@ by {
   simp [translated]
   split <;> {
     rename_i heq
-    split at heq <;> {
-      cases heq
-      try simp_all
-    }
+    split at heq <;> cases heq
+    simp_all
   }
 }
 
