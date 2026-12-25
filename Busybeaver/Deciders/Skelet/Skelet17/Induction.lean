@@ -57,7 +57,7 @@ private lemma base_divpow2r_val (N j : ℕ) :
         else 0 := by
   rcases Nat.lt_trichotomy (j + 1) N with h | h | h
   · rw [ite_eq_left h]
-    rw [divpow2r_pow2 j N h.le, divpow2r_pow2sub1 (j + 1) N h]
+    rw [divpow2r_pow2 j N (Nat.le_of_lt h), divpow2r_pow2sub1 (j + 1) N h]
     have h1 : N - (j + 1) = (N - j - 2) + 1 := by omega
     have h2 : N - (j + 1 + 1) = N - j - 2 := by omega
     rw [h1, h2, two_pow_succ']; omega
@@ -79,7 +79,7 @@ private lemma zihio_divpow2r_val (N u : ℕ) :
         else 0 := by
   rcases Nat.lt_trichotomy (u + 1) N with h | h | h
   · rw [ite_eq_left h]
-    rw [divpow2r_pow2sub1 u N h.le, divpow2r_pow2sub1 (u + 1) N h]
+    rw [divpow2r_pow2sub1 u N (Nat.le_of_lt h), divpow2r_pow2sub1 (u + 1) N h]
     have h1 : N - (u + 1) = (N - u - 2) + 1 := by omega
     have h2 : N - (u + 1 + 1) = N - u - 2 := by omega
     rw [h1, h2, two_pow_succ']; omega
@@ -113,7 +113,7 @@ lemma baseS_allEven {k : ℕ} {x : ℕ} {xs : List ℕ}
   rw [List.getD_eq_getElem _ _ hi] at h1
   rw [h1]
   split_ifs with hc
-  · exact pow2_even (Nat.sub_pos_of_lt hc).ne'
+  · exact pow2_even (Nat.ne_of_gt (Nat.sub_pos_of_lt hc))
   · exact ⟨0, rfl⟩
 
 /-- Coq `Base_embanked` (the first embanked step out of a base camp). -/
@@ -149,7 +149,7 @@ lemma Base_embanked {k : ℕ} (hk : k ≠ 0) {s1 : S17} (HB : BaseS k s1) :
     have h2 := ha i
     simp only [ai] at h2
     rw [hgd, h2, ite_eq_left hi]
-    exact (Nat.two_pow_pos _).ne'
+    exact Nat.ne_of_gt (Nat.two_pow_pos _)
   have hev : AllEven xs := baseS_allEven ha
   have hwf1 : WF1 (1, xs) := hxs_eq ▸ WF1.intro 1 xs.dropLast 0 hnz
   have htn : toN (1, xs) = 0 := toN_allEven hev
@@ -273,13 +273,14 @@ private lemma paired_add2_indicator (i c : ℕ) :
       + (if i + 1 ≤ c ∧ (i + 1) % 2 = c % 2 then 2 else 0)
       = if i ≤ c then 2 else 0 := by
   rcases Nat.lt_trichotomy i c with h | rfl | h
-  · have h1 : i + 1 ≤ c + 1 := Nat.succ_le_succ h.le
+  · have hle : i ≤ c := Nat.le_of_lt h
+    have h1 : i + 1 ≤ c + 1 := Nat.succ_le_succ hle
     have h2 : i + 1 ≤ c := h
-    simp only [h1, h2, h.le, true_and, ↓reduceIte]
+    simp only [h1, h2, hle, true_and, ↓reduceIte]
     rcases Nat.mod_two_eq_zero_or_one (i + 1) with hi | hi <;>
       rcases Nat.mod_two_eq_zero_or_one c with hc | hc <;>
       simp [hi, hc, Nat.add_mod]
-  · simp
+  · simp [Nat.not_succ_le_self]
   · simp [Nat.not_le_of_gt h, Nat.not_le_of_gt (Nat.lt_succ_of_lt h)]
 
 /-- Balance of `ai i` across one paired `h₂`-increment batch (`ctzS m + 1`) and
