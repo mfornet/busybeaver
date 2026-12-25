@@ -465,48 +465,31 @@ lemma simplify_spec {cfg : Config} {cd : Conds cfg} {C : TMConfig} {es : ES}
     ∃ es', InMITM cfg cd C es' ∧ es' ∈ simplify cfg es := by
   obtain ⟨hL, hR, hh, hs, c, hc⟩ := hin
   have base : InMITM cfg cd C es := ⟨hL, hR, hh, hs, c, hc⟩
-  rcases hgap : es.gap with _ | _ | _
-  · -- es.gap = none, so `es.gap.delta = 0` and `hc : es.diff = T`
-    rw [hgap] at hc
-    simp only [GapDir.delta] at hc
-    simp only [simplify, hgap]
-    split_ifs with h1 h2 h3
-    · exact ⟨{es with gap := .right}, inMITM_setGap base .right ⟨0, by simp [GapDir.delta]; omega⟩,
-        by simp⟩
-    · exact ⟨{es with gap := .left}, inMITM_setGap base .left ⟨0, by simp [GapDir.delta]; omega⟩,
-        by simp⟩
-    · exact ⟨es, base, by simp⟩
-    · exact ⟨es, base, by simp⟩
-  · -- es.gap = left, `es.gap.delta = -1`
-    rw [hgap] at hc
-    simp only [GapDir.delta] at hc
-    simp only [simplify, hgap]
-    split_ifs with h1 h2
-    · refine ⟨{es with diff := es.diff - GapDir.left.delta},
-        inMITM_setDiff base _ ⟨c + 1, ?_⟩, by simp [hgap]⟩
-      rw [hgap]; simp only [GapDir.delta]; omega
-    · rcases c with _ | c0
-      · exact ⟨{es with gap := .none}, inMITM_setGap base .none ⟨0, by simp [GapDir.delta]; omega⟩,
-          by simp⟩
-      · refine ⟨{es with diff := es.diff + GapDir.left.delta},
-          inMITM_setDiff base _ ⟨c0, ?_⟩, by simp [hgap]⟩
-        rw [hgap]; simp only [GapDir.delta]; omega
-    · exact ⟨es, base, by simp⟩
-  · -- es.gap = right, `es.gap.delta = 1`
-    rw [hgap] at hc
-    simp only [GapDir.delta] at hc
-    simp only [simplify, hgap]
-    split_ifs with h1 h2
-    · refine ⟨{es with diff := es.diff - GapDir.right.delta},
-        inMITM_setDiff base _ ⟨c + 1, ?_⟩, by simp [hgap]⟩
-      rw [hgap]; simp only [GapDir.delta]; omega
-    · rcases c with _ | c0
-      · exact ⟨{es with gap := .none}, inMITM_setGap base .none ⟨0, by simp [GapDir.delta]; omega⟩,
-          by simp⟩
-      · refine ⟨{es with diff := es.diff + GapDir.right.delta},
-          inMITM_setDiff base _ ⟨c0, ?_⟩, by simp [hgap]⟩
-        rw [hgap]; simp only [GapDir.delta]; omega
-    · exact ⟨es, base, by simp⟩
+  cases hgap : es.gap with
+  | none =>
+      rw [hgap, GapDir.delta, Int.zero_mul, Int.add_zero] at hc
+      simp only [simplify, hgap]
+      split_ifs
+      · exact ⟨{es with gap := .right}, inMITM_setGap base .right ⟨0, by simpa⟩, by simp⟩
+      · exact ⟨{es with gap := .left}, inMITM_setGap base .left ⟨0, by simpa⟩, by simp⟩
+      · exact ⟨es, base, by simp⟩
+      · exact ⟨es, base, by simp⟩
+  | left | right =>
+      rw [hgap] at hc
+      simp only [simplify, hgap]
+      split_ifs
+      · refine ⟨{es with diff := es.diff - es.gap.delta}, inMITM_setDiff base _ ⟨c + 1, ?_⟩,
+          by simp [hgap]⟩
+        rw [hgap, ← hc, Int.natCast_succ, Int.mul_add, Int.mul_one,
+            Int.add_comm (_ * (c : Int)), ← Int.add_assoc, Int.sub_add_cancel]
+      · rcases c with _ | c0
+        · refine ⟨{es with gap := .none}, inMITM_setGap base .none ⟨0, ?_⟩, by simp⟩
+          simpa [GapDir.delta] using hc
+        · refine ⟨{es with diff := es.diff + es.gap.delta}, inMITM_setDiff base _ ⟨c0, ?_⟩,
+            by simp [hgap]⟩
+          rw [hgap, ← hc, Int.natCast_succ, Int.mul_add, Int.mul_one,
+              Int.add_comm (_ * (c0 : Int)), ← Int.add_assoc]
+      · exact ⟨es, base, by simp⟩
 
 /-- `filterSimplify` preserves a representing abstract state (analogue of CoqBB5's
 `MITM_WDFA_ES_filter_spec`): a state that represents a real configuration is `good`,
@@ -587,44 +570,23 @@ lemma successors_spec {cfg : Config} {cd : Conds cfg} {M : Machine 4 1}
                 - (cfg.right.step (matchT cfg.right cd.h0R C.tape.right.tail).1 C.tape.right.head).2
               gap := es.gap } with hcand
           have hin_cand : InMITM cfg cd C' cand := by
-            refine ⟨?_, ?_, ?_, ?_, c, ?_⟩
-            · rw [hML']
-            · rw [show C'.tape.right = C.tape.right.tail from htr]
-            · rw [hth]
-            · rfl
-            · rw [hML', show C'.tape.right = C.tape.right.tail from htr]
-              simp only [hcand]
-              omega
-          have hmem_cand : cand ∈ (cfg.right.pop es.rightState).map
-              (fun x => match x with
-                | (rightState', head', dr) =>
-                  ({ leftState := (cfg.left.step es.leftState out).1, rightState := rightState',
-                     head := head', state := state',
-                     diff := es.diff + (cfg.left.step es.leftState out).2 - dr,
-                     gap := es.gap } : ES)) := by
-            apply List.mem_map.mpr
-            exact ⟨_, pop_mem hrt hrs, rfl⟩
-          obtain ⟨es'', hin'', hmem''⟩ :=
-            filterSimplify_spec (cd := cd) (C := C') hin_cand hmem_cand
-          refine ⟨C', es'', hstepC, hin'', ?_⟩
+            refine ⟨by rw [hML'], rfl, rfl, rfl, c, ?_⟩
+            rw [hML']; dsimp only [cand]; change es.diff + _ - _ + _ = _ + (matchT cfg.right _ C.tape.right.tail).2
+            rw [sub_add_eq_add_sub, Int.add_right_comm, hc, ← hrw]
+            exact sub_eq_of_eq_add (by ac_rfl)
           rw [← Option.some.inj hsucc]
-          exact hmem''
+          exact ⟨C', (filterSimplify_spec (cd := cd) (C := C') hin_cand
+            (List.mem_map.mpr ⟨_, pop_mem hrt hrs, rfl⟩)).imp
+            fun _ ⟨hin'', hmem''⟩ => ⟨hstepC, hin'', hmem''⟩⟩
       | left =>
-          -- left move: writes `out`, pushes it onto the right, pops the left
           simp only at hsucc
           set C' : TMConfig := ⟨state', (C.tape.write out).move Turing.Dir.left⟩ with hC'
           have hstepC : M.step C = some C' := by
-            have := Machine.step.some (M := M) (q := C.state) (T := C.tape) hgetC
-            simpa [hC'] using this
-          have htl : C'.tape.left = C.tape.left.tail := rfl
-          have htr : C'.tape.right = C.tape.right.cons out := rfl
-          have hth : C'.tape.head = C.tape.left.head := rfl
-          -- weighted reading of the new right tape
+            simpa [hC'] using Machine.step.some (M := M) (q := C.state) (T := C.tape) hgetC
           have hMR' : matchT cfg.right cd.h0R C'.tape.right
-              = stepFold cfg.right out (matchT cfg.right cd.h0R C.tape.right) := by
-            rw [htr, matchT_cons]
+              = stepFold cfg.right out (matchT cfg.right cd.h0R C.tape.right) :=
+            matchT_cons cfg.right cd.h0R out C.tape.right
           rw [stepFold, hR] at hMR'
-          -- weighted reading of the new left tape (popped)
           have hML : stepFold cfg.left C.tape.left.head
                 (matchT cfg.left cd.h0L C.tape.left.tail)
               = matchT cfg.left cd.h0L C.tape.left :=
@@ -644,30 +606,16 @@ lemma successors_spec {cfg : Config} {cd : Conds cfg} {M : Machine 4 1}
               state := state'
               diff := es.diff + (cfg.right.step es.rightState out).2
                 - (cfg.left.step (matchT cfg.left cd.h0L C.tape.left.tail).1 C.tape.left.head).2
-              gap := es.gap } with hcand
+              gap := es.gap }
           have hin_cand : InMITM cfg cd C' cand := by
-            refine ⟨?_, ?_, ?_, ?_, c, ?_⟩
-            · rw [show C'.tape.left = C.tape.left.tail from htl]
-            · rw [hMR']
-            · rw [hth]
-            · rfl
-            · rw [hMR', show C'.tape.left = C.tape.left.tail from htl]
-              simp only [hcand]
-              omega
-          have hmem_cand : cand ∈ (cfg.left.pop es.leftState).map
-              (fun x => match x with
-                | (leftState', head', dl) =>
-                  ({ leftState := leftState', rightState := (cfg.right.step es.rightState out).1,
-                     head := head', state := state',
-                     diff := es.diff + (cfg.right.step es.rightState out).2 - dl,
-                     gap := es.gap } : ES)) := by
-            apply List.mem_map.mpr
-            exact ⟨_, pop_mem hlt hls, rfl⟩
-          obtain ⟨es'', hin'', hmem''⟩ :=
-            filterSimplify_spec (cd := cd) (C := C') hin_cand hmem_cand
-          refine ⟨C', es'', hstepC, hin'', ?_⟩
+            refine ⟨rfl, by rw [hMR'], rfl, rfl, c, ?_⟩
+            rw [hMR']; dsimp only [cand]; change es.diff + _ - _ + _ = (matchT cfg.left _ C.tape.left.tail).2 + _
+            rw [sub_add_eq_add_sub, Int.add_right_comm, hc, ← hlw]
+            exact sub_eq_of_eq_add (by ac_rfl)
           rw [← Option.some.inj hsucc]
-          exact hmem''
+          exact ⟨C', (filterSimplify_spec (cd := cd) (C := C') hin_cand
+            (List.mem_map.mpr ⟨_, pop_mem hlt hls, rfl⟩)).imp
+            fun _ ⟨hin'', hmem''⟩ => ⟨hstepC, hin'', hmem''⟩⟩
 
 /-! ### Soundness of the BFS closed-set search -/
 

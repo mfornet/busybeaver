@@ -425,25 +425,21 @@ lemma accepts_step_right {cfg : Config} {M : Machine 4 1} {nfa : NFASet} {acc : 
     (htape : C'.tape = (C.tape.write w).move Turing.Dir.right)
     (h : accepts cfg cd.dfa0 nfa C') : accepts cfg cd.dfa0 nfa C := by
   obtain ⟨n, hr⟩ := h
-  have hu : leftState cfg cd.dfa0 C.tape.left ∈ cfg.uList := by
-    rw [Config.uList, List.mem_range]; exact leftState_lt cfg cd.dfa0 cd.dfaClosed _
-  have hleft : C'.tape.left = C.tape.left.cons w := by rw [htape]; rfl
+  have hu : leftState cfg cd.dfa0 C.tape.left ∈ cfg.uList :=
+    List.mem_range.mpr (leftState_lt cfg cd.dfa0 cd.dfaClosed _)
   have hphiC' : phi cfg cd.dfa0 C'
       = some (C'.state, cfg.step (leftState cfg cd.dfa0 C.tape.left) w) := by
-    unfold phi; rw [hleft, leftState_cons]
+    unfold phi; rw [htape]; exact leftState_cons .. ▸ rfl
   have hcons : C.tape.right₀ = C'.tape.right₀.cons C.tape.head := by
-    apply Turing.ListBlank.ext
-    intro i
+    refine Turing.ListBlank.ext fun i => ?_
     cases i with
     | zero => rw [Turing.ListBlank.cons_nth_zero, Turing.Tape.right₀_nth]; rfl
     | succ k =>
         rw [Turing.ListBlank.cons_nth_succ, Turing.Tape.right₀_nth, Turing.Tape.right₀_nth,
-          htape, Turing.Tape.move_right_nth, Turing.Tape.write_nth_of_ne_zero _ _ (by omega)]
-        norm_cast
-  have hlist : C.tape.right₀.take (n + 1) = C.tape.head :: C'.tape.right₀.take n := by
-    rw [hcons, take_cons]
+          htape, Turing.Tape.move_right_nth, ← Int.natCast_succ,
+          Turing.Tape.write_nth_of_ne_zero _ _ (Int.ofNat_ne_zero.mpr (Nat.succ_ne_zero k))]
   refine ⟨n + 1, ?_⟩
-  rw [hlist]
+  rw [hcons, take_cons]
   refine ReachL.cons (phi_mem cfg cd.dfa0 cd.dfaClosed C) ?_ hr
   rw [hphiC']
   exact cd.right C.state (leftState cfg cd.dfa0 C.tape.left) C.tape.head w C'.state hu hget
@@ -518,35 +514,25 @@ lemma reachL_zeros_acc {cfg : Config} {M : Machine 4 1} {nfa : NFASet} {acc : Ac
 lemma not_accepts_init {cfg : Config} {M : Machine 4 1} {nfa : NFASet} {acc : AccSet}
     (cd : Conds cfg M nfa acc) : ¬ accepts cfg cd.dfa0 nfa TM.Table.init := by
   rintro ⟨n, hr⟩
-  have hz : ∀ i, (TM.Table.init : TMConfig).tape.right₀.nth i = (0 : Symbol 1) := by
-    intro i
-    show ((default : Turing.ListBlank (Symbol 1)).cons default).nth i = (0 : Symbol 1)
-    cases i with
-    | zero => rw [Turing.ListBlank.cons_nth_zero]; rfl
-    | succ k => rw [Turing.ListBlank.cons_nth_succ, Turing.ListBlank.default_nth]; rfl
-  have hphi : phi cfg cd.dfa0 (TM.Table.init : TMConfig) = some (default, 0) := rfl
-  have hfin := reachL_zeros_acc cd hr (mem_take_eq_zero hz n) (hphi ▸ cd.acc0)
-  rw [cd.accNone] at hfin
-  simp at hfin
+  have hz : ∀ i, (TM.Table.init : TMConfig).tape.right₀.nth i = (0 : Symbol 1) := fun i => by
+    cases i <;> rfl
+  have hfin := reachL_zeros_acc cd hr (mem_take_eq_zero hz n) cd.acc0
+  rw [cd.accNone] at hfin; cases hfin
 
 /-- The set of non-accepted configurations is a closed set containing the initial
 configuration, hence the machine does not halt. -/
 theorem nonhalting_of_conds {cfg : Config} {M : Machine 4 1} {nfa : NFASet} {acc : AccSet}
-    (cd : Conds cfg M nfa acc) : ¬ M.halts TM.Table.init := by
-  suffices hcs : ClosedSet M (fun C => ¬ accepts cfg cd.dfa0 nfa C) TM.Table.init from
-    hcs.nonHalting
-  refine ⟨?_, ?_⟩
-  · rintro ⟨A, hA⟩
-    rcases hstep : M.step A with _ | B
-    · rw [Machine.step.none] at hstep
-      exact absurd (accepts_of_halt cd hstep) hA
-    · refine ⟨⟨B, ?_⟩, Machine.Progress.single hstep⟩
-      obtain ⟨w, dir, hget, htape⟩ := Machine.step.some_rev hstep
-      intro hB
-      cases dir with
-      | right => exact hA (accepts_step_right (C := A) (C' := B) cd hget htape hB)
-      | left => exact hA (accepts_step_left (C := A) (C' := B) cd hget htape hB)
-  · exact ⟨⟨TM.Table.init, not_accepts_init cd⟩, Machine.EvStep.refl⟩
+    (cd : Conds cfg M nfa acc) : ¬ M.halts TM.Table.init :=
+  ClosedSet.nonHalting (p := fun C => ¬ accepts cfg cd.dfa0 nfa C)
+    ⟨fun ⟨A, hA⟩ => by
+        rcases hstep : M.step A with _ | B
+        · exact absurd (accepts_of_halt cd (Machine.step.none.mp hstep)) hA
+        · refine ⟨⟨B, fun hB => ?_⟩, Machine.Progress.single hstep⟩
+          obtain ⟨w, dir, hget, htape⟩ := Machine.step.some_rev hstep
+          cases dir
+          · exact hA (accepts_step_left (C := A) (C' := B) cd hget htape hB)
+          · exact hA (accepts_step_right (C := A) (C' := B) cd hget htape hB),
+      ⟨TM.Table.init, not_accepts_init cd⟩, Machine.EvStep.refl⟩
 
 end Correctness
 

@@ -1,10 +1,6 @@
-import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Cases
 import Busybeaver.Deciders.Skelet.EvStepTactics
 import Busybeaver.TM.Table.Parse
 import Busybeaver.TM.Table.ClosedSet
-import Busybeaver.Deciders.Skelet.ShiftOverflowBins
 import Busybeaver.Deciders.Skelet.TapeCalc
 
 open TM.Table
@@ -29,18 +25,18 @@ open Turing
 abbrev M : Machine 4 1 := mach["1RB0RA_0LC1RA_1RE1LD_1LC0LD_---0RB"]
 
 -- Transitions (A=0,B=1,C=2,D=3,E=4)
-lemma gA0 : M.get 0 0 = .next 1 .right 1 := by decide
-lemma gA1 : M.get 0 1 = .next 0 .right 0 := by decide
-lemma gB0 : M.get 1 0 = .next 0 .left 2 := by decide
-lemma gB1 : M.get 1 1 = .next 1 .right 0 := by decide
-lemma gC0 : M.get 2 0 = .next 1 .right 4 := by decide
-lemma gC1 : M.get 2 1 = .next 1 .left 3 := by decide
-lemma gD0 : M.get 3 0 = .next 1 .left 2 := by decide
-lemma gD1 : M.get 3 1 = .next 0 .left 3 := by decide
-lemma gE1 : M.get 4 1 = .next 0 .right 1 := by decide
+lemma gA0 : M.get 0 0 = .next 1 .right 1 := rfl
+lemma gA1 : M.get 0 1 = .next 0 .right 0 := rfl
+lemma gB0 : M.get 1 0 = .next 0 .left 2 := rfl
+lemma gB1 : M.get 1 1 = .next 1 .right 0 := rfl
+lemma gC0 : M.get 2 0 = .next 1 .right 4 := rfl
+lemma gC1 : M.get 2 1 = .next 1 .left 3 := rfl
+lemma gD0 : M.get 3 0 = .next 1 .left 2 := rfl
+lemma gD1 : M.get 3 1 = .next 0 .left 3 := rfl
+lemma gE1 : M.get 4 1 = .next 0 .right 1 := rfl
 -- blank-edge
-lemma gA0d : M.get 0 default = .next 1 .right 1 := by decide
-lemma gB0d : M.get 1 default = .next 0 .left 2 := by decide
+lemma gA0d : M.get 0 default = .next 1 .right 1 := rfl
+lemma gB0d : M.get 1 default = .next 0 .left 2 := rfl
 
 local notation "𝟙" => (1 : Symbol 1)
 local notation "𝟘" => (0 : Symbol 1)
@@ -172,49 +168,33 @@ lemma incr_left : ∀ (n : Dorf) (r : ListBlank (Symbol 1)),
         step_right_mk' gA1 _ _
 
 /-- One macro-step: the counter increments (Coq `incr_D`). -/
-lemma incr_D (n : Dorf) : Dcfg n -[M]->+ Dcfg (incr n) := by
-  cases n with
-  | zend =>
+lemma incr_D : ∀ n : Dorf, Dcfg n -[M]->+ Dcfg (incr n)
+  | zend | zO zend => by
       simp only [Dcfg, incr, zI, Ls, Zs, Ts, headL_empty, headL_cons, cons_zero_empty]
-      refine Trans.trans (Machine.Progress.single (step_left_edge gD0 _))
-        (?_ : _ -[M]->* _)
+      refine Trans.trans (Machine.Progress.single (step_left_edge gD0 _)) (?_ : _ -[M]->* _)
       evchain step_right_mk' gC0 _ _, step_right_mk' gE1 _ _, step_right_mk' gB1 _ _,
         step_right_blank gA0d _, step_left_blank (l₀ := 𝟙) gB0d _, step_left_mk' gC1 _ _,
         step_left_mk' gD1 _ _
       simp only [cons_zero_empty]
       exact Machine.EvStep.refl
-  | zO n =>
-      cases n with
-      | zend =>
-          simp only [Dcfg, incr, zI, Ls, Zs, Ts, headL_empty, headL_cons, cons_zero_empty]
-          refine Trans.trans (Machine.Progress.single (step_left_edge gD0 _))
-            (?_ : _ -[M]->* _)
-          evchain step_right_mk' gC0 _ _, step_right_mk' gE1 _ _, step_right_mk' gB1 _ _,
-            step_right_blank gA0d _, step_left_blank (l₀ := 𝟙) gB0d _, step_left_mk' gC1 _ _,
-            step_left_mk' gD1 _ _
-          simp only [cons_zero_empty]
-          exact Machine.EvStep.refl
-      | zO n =>
-          simp only [Dcfg, incr, zI, Ls, Zs, Ts, headL_cons]
-          refine Trans.trans (Machine.Progress.single (step_left_mk' gD0 _ _))
-            (?_ : _ -[M]->* _)
-          evchain step_right_mk' gC0 _ _, step_right_mk' gE1 _ _, step_right_mk' gB1 _ _,
-            step_right_mk' gA0 _ _
-          refine (incr_right n _).trans ?_
-          simp only [headL_cons]
-          evsteps step_left_mk' gD1 _ _
-      | zIO n =>
-          simp only [Dcfg, incr, zI, Ls, Zs, Ts, headL_cons]
-          refine Trans.trans (Machine.Progress.single (step_left_mk' gD0 _ _))
-            (?_ : _ -[M]->* _)
-          evchain step_left_mk' gC1 _ _, step_left_mk' gD0 _ _, step_left_head gC1 _ _
-          refine (incr_left n _).trans ?_
-          evsteps step_right_mk' gA1 _ _, step_right_mk' gA1 _ _, step_right_mk' gA0 _ _,
-            step_left_mk' gB0 _ _, step_left_mk' gC1 _ _
-  | zIO n =>
+  | zO (zO n) => by
+      simp only [Dcfg, incr, zI, Ls, Zs, Ts, headL_cons]
+      refine Trans.trans (Machine.Progress.single (step_left_mk' gD0 _ _)) (?_ : _ -[M]->* _)
+      evchain step_right_mk' gC0 _ _, step_right_mk' gE1 _ _, step_right_mk' gB1 _ _,
+        step_right_mk' gA0 _ _
+      refine (incr_right n _).trans ?_
+      simp only [headL_cons]
+      evsteps step_left_mk' gD1 _ _
+  | zO (zIO n) => by
+      simp only [Dcfg, incr, zI, Ls, Zs, Ts, headL_cons]
+      refine Trans.trans (Machine.Progress.single (step_left_mk' gD0 _ _)) (?_ : _ -[M]->* _)
+      evchain step_left_mk' gC1 _ _, step_left_mk' gD0 _ _, step_left_head gC1 _ _
+      refine (incr_left n _).trans ?_
+      evsteps step_right_mk' gA1 _ _, step_right_mk' gA1 _ _, step_right_mk' gA0 _ _,
+        step_left_mk' gB0 _ _, step_left_mk' gC1 _ _
+  | zIO n => by
       simp only [Dcfg, incr, Ls, Zs, headL_cons]
-      refine Trans.trans (Machine.Progress.single (step_left_mk' gD0 _ _))
-        (?_ : _ -[M]->* _)
+      refine Trans.trans (Machine.Progress.single (step_left_mk' gD0 _ _)) (?_ : _ -[M]->* _)
       evchain step_left_head gC1 _ _
       refine (incr_left n _).trans ?_
       evchain step_right_mk' gA0 _ _
@@ -222,23 +202,18 @@ lemma incr_D (n : Dorf) : Dcfg n -[M]->+ Dcfg (incr n) := by
 
 /-- `init` reaches `Dcfg zend` in three steps. -/
 lemma enters : init -[M]->* Dcfg zend := by
-  have s0 := step_right_blank gA0d (∅ : ListBlank (Symbol 1))
   have s1 := step_left_blank (l₀ := 𝟙) gB0d (∅ : ListBlank (Symbol 1))
-  have s2 := step_left_edge gC1 (∅ : ListBlank (Symbol 1))
   simp only [cons_zero_empty] at s1
   have hd0 : Dcfg zend = (⟨3, Tape.mk' (∅ : ListBlank (Symbol 1))
       (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 ∅))⟩ : Config 4 1) := by
     simp only [Dcfg, incr, Zs, Ls, headL_empty, cons_zero_empty]
   rw [hd0]
-  evsteps s0, s1, s2
+  evsteps step_right_blank gA0d _, s1, step_left_edge gC1 _
 
 /-- `SM6` does not halt: the Zeckendorf family `{Dcfg n}` is closed and reachable. -/
-theorem nonHalting : ¬ M.halts init := by
-  have cs : ClosedSet M (fun C => ∃ n, C = Dcfg n) init := by
-    refine ⟨?_, ?_⟩
-    · rintro ⟨C, n, rfl⟩
-      exact ⟨⟨Dcfg (incr n), incr n, rfl⟩, incr_D n⟩
-    · exact ⟨⟨Dcfg zend, zend, rfl⟩, enters⟩
-  exact cs.nonHalting
+theorem nonHalting : ¬ M.halts init :=
+  ClosedSet.nonHalting (p := fun C => ∃ n, C = Dcfg n)
+    ⟨fun ⟨_, n, h⟩ => by subst h; exact ⟨⟨Dcfg (incr n), incr n, rfl⟩, incr_D n⟩,
+     ⟨Dcfg zend, zend, rfl⟩, enters⟩
 
 end Deciders.Skelet.Skelet10
