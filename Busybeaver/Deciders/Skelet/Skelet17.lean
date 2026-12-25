@@ -383,31 +383,28 @@ lemma Sk_closed {k : ℕ} (hk : k ≠ 0) {b : S17} {c : Config 4 1}
 
 /-! ### The final assembly (Coq lines 6690–6866) -/
 
-/-- `n`-fold application of the machine step (computable). -/
-private def stepN : ℕ → Config 4 1 → Option (Config 4 1)
-  | 0, c => some c
-  | n + 1, c => (Machine.step M c).bind (stepN n)
+private def stepFn : Label 4 → Symbol 1 → Stmt 4 1
+  | 0, 0 => .next 1 .right 1
+  | 0, 1 => .halt
+  | 1, 0 => .next 0 .left 2
+  | 1, 1 => .next 1 .right 4
+  | 2, 0 => .next 0 .left 3
+  | 2, 1 => .next 1 .left 2
+  | 3, 0 => .next 1 .right 0
+  | 3, 1 => .next 1 .left 1
+  | 4, 0 => .next 0 .right 1
+  | 4, 1 => .next 0 .right 0
 
-/-- A successful `stepN` run yields an `EvStep` reachability. -/
-private lemma stepN_evstep : ∀ (n : ℕ) {c d : Config 4 1},
-    stepN n c = some d → c -[M]->* d
-  | 0, c, d, h => by
-      simp only [stepN, Option.some.injEq] at h
-      subst h
-      exact Machine.EvStep.refl
-  | n + 1, c, d, h => by
-      rw [stepN] at h
-      cases hc : Machine.step M c with
-      | none => rw [hc] at h; simp at h
-      | some c1 =>
-          rw [hc] at h
-          exact Machine.EvStep.step hc (stepN_evstep n h)
+private lemma stepFn_eq : ∀ q a, stepFn q a = M.get q a := by decide
 
-set_option maxRecDepth 2048 in
 /-- Coq `base`: the blank tape reaches `lower [0, 4, 2, 0]` in 205 steps. -/
-lemma base : init -[M]->* lower [0, 4, 2, 0] := by
-  refine stepN_evstep 205 ?_
-  decide
+lemma base : init -[M]->* lower [0, 4, 2, 0] :=
+  RawCfg.run_evstep_fn stepFn_eq 205 RawCfg.toConfig_init
+    (d := ⟨2, 1, [0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1], []⟩)
+    (by
+      simp only [RawCfg.toConfig, lower, atC, headL_cons, Tape.mk', lowerL, lowerL', pow10L]
+      rfl)
+    rfl
 
 /-- Coq `Base_1`. -/
 def Base1 : S17 := (1, [4, 2, 0])
