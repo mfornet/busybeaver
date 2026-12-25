@@ -536,47 +536,54 @@ theorem LoopCert.nonHalting {M : Machine l s} (c : LoopCert M) :
   have hb := c.base
   rw [c.shift_eq, ← hd] at hb
   simp only [baseLoopCheck, beq_self_eq_true, Bool.true_and] at hb
+  have hshifted : ∀ (leR ltR : ℤ → ℤ → Prop),
+      (∀ a b c, leR a b → leR b c → leR a c) →
+      (∀ a b, a = b → leR a b) →
+      (∀ a b c, ltR a b → leR b c → ltR a c) →
+      (∀ a b, ltR a b → ¬ leR b a) →
+      (∀ a b, ltR a b → a ≠ b) →
+      (∀ y, leR y (y + d)) →
+      (∀ x, (∀ i, i < c.p → (c.f i).pos ≠ x) →
+        (∀ i, i < c.p → ltR (c.f i).pos x) ∨ (∀ i, i < c.p → ltR x (c.f i).pos)) →
+      (∀ x, ltR (c.f 0).pos x → absSym (c.f 0) x = default) →
+      ¬ M.halts (c.f 0).cfg := by
+    intro leR ltR htrans hrefl hlt_le hnot hne hstepD hout hblank
+    refine loopCert_nonHalting_aux (Reg := fun x => ∃ i, i < c.p ∧ leR (c.f i).pos x)
+      hp c.traj (fun x ⟨i, hi, hix⟩ => ⟨i, hi, htrans _ _ _ hix (hstepD x)⟩)
+      (fun j hj => by
+        obtain ⟨i, hi, h | h | h⟩ := hwin j hj
+        · exact ⟨i, hi, hrefl _ _ h.symm⟩
+        · exact ⟨i, hi, h ▸ hstepD _⟩
+        · exact ⟨i, hi, h ▸ by rw [Int.two_mul, ← add_assoc]; exact htrans _ _ _ (hstepD _) (hstepD _)⟩)
+      (mkbase _ (fun x ⟨i, hi, hix⟩ hvis' => ?_))
+    rcases hout x hvis' with hfar | hnear
+    · exact finish_blank x (hblank x (hfar 0 hp))
+        (hblank (x + d) (hlt_le _ _ _ (hfar 0 hp) (hstepD x)))
+        (fun j hj => hne _ _ (hlt_le _ _ _ (hfar j hj) (hstepD x)))
+    · exact absurd hix (hnot _ _ (hnear i hi))
   rcases lt_trichotomy d 0 with hdneg | hdzero | hdpos
   · rw [ite_eq_right (ne_of_lt hdneg), ite_eq_right (not_lt.mpr (le_of_lt hdneg)),
         Bool.and_eq_true] at hb
     have hnvl : (c.f 0).cfg.tape.left = default := by
       simpa only [noVisitedLeft, decide_eq_true_eq] using hb.1
-    have hle_d : ∀ y : ℤ, y + d ≤ y := fun y => by have := Int.add_le_add_left (le_of_lt hdneg) y; simpa using this
-    have hlt_d : ∀ y z : ℤ, y < z → y + d < z := fun y z h => lt_of_le_of_lt (hle_d y) h
-    refine loopCert_nonHalting_aux (Reg := fun x => ∃ i, i < c.p ∧ x ≤ (c.f i).pos)
-      hp c.traj (fun x ⟨i, hi, hix⟩ => ⟨i, hi, le_trans (hle_d x) hix⟩)
-      (fun j hj => by
-        obtain ⟨i, hi, h | h | h⟩ := hwin j hj
-        · exact ⟨i, hi, le_of_eq h⟩
-        · exact ⟨i, hi, h ▸ hle_d _⟩
-        · exact ⟨i, hi, h ▸ by rw [Int.two_mul, ← add_assoc]; exact le_trans (hle_d _) (hle_d _)⟩)
-      (mkbase _ (fun x ⟨i, hi, hix⟩ hvis' => ?_))
-    rcases houtside x hvis' with hleft | hright
-    · exact finish_blank x (absSym_of_left_blank hnvl x (hleft 0 hp))
-        (absSym_of_left_blank hnvl (x + d) (hlt_d _ _ (hleft 0 hp)))
-        (fun j hj => ne_of_gt (hlt_d _ _ (hleft j hj)))
-    · exact absurd (hright i hi) (not_lt.mpr hix)
+    exact hshifted (fun a b => b ≤ a) (fun a b => b < a)
+      (fun _ _ _ h1 h2 => le_trans h2 h1) (fun _ _ h => le_of_eq h.symm)
+      (fun _ _ _ h1 h2 => lt_of_le_of_lt h2 h1) (fun _ _ h => not_le.mpr h)
+      (fun _ _ h => ne_of_gt h)
+      (fun y => by have := Int.add_le_add_left (le_of_lt hdneg) y; simpa using this)
+      houtside (absSym_of_left_blank hnvl)
   · refine loopCert_nonHalting_aux (Reg := fun _ => True) hp c.traj (fun _ _ => trivial)
       (fun _ _ => trivial) (mkbase _ (fun x _ hvis' => ?_))
     rw [hdzero, add_zero]; exact ((Jp x).2 hvis').2
   · rw [ite_eq_right (ne_of_gt hdpos), ite_eq_left hdpos, Bool.and_eq_true] at hb
     have hnvr : (c.f 0).cfg.tape.right = default := by
       simpa only [noVisitedRight, decide_eq_true_eq] using hb.1
-    have hge_d : ∀ y : ℤ, y ≤ y + d := fun y => by have := Int.add_le_add_left (le_of_lt hdpos) y; simpa using this
-    have hgt_d : ∀ y z : ℤ, y < z → y < z + d := fun y z h => lt_of_lt_of_le h (hge_d z)
-    refine loopCert_nonHalting_aux (Reg := fun x => ∃ i, i < c.p ∧ (c.f i).pos ≤ x)
-      hp c.traj (fun x ⟨i, hi, hix⟩ => ⟨i, hi, le_trans hix (hge_d x)⟩)
-      (fun j hj => by
-        obtain ⟨i, hi, h | h | h⟩ := hwin j hj
-        · exact ⟨i, hi, le_of_eq h.symm⟩
-        · exact ⟨i, hi, h ▸ hge_d _⟩
-        · exact ⟨i, hi, h ▸ by rw [Int.two_mul, ← add_assoc]; exact le_trans (hge_d _) (hge_d _)⟩)
-      (mkbase _ (fun x ⟨i, hi, hix⟩ hvis' => ?_))
-    rcases houtside x hvis' with hleft | hright
-    · exact absurd (hleft i hi) (not_lt.mpr hix)
-    · exact finish_blank x (absSym_of_right_blank hnvr x (hright 0 hp))
-        (absSym_of_right_blank hnvr (x + d) (hgt_d _ _ (hright 0 hp)))
-        (fun j hj => ne_of_lt (hgt_d _ _ (hright j hj)))
+    exact hshifted (· ≤ ·) (· < ·)
+      (fun _ _ _ => le_trans) (fun _ _ h => le_of_eq h)
+      (fun _ _ _ => lt_of_lt_of_le) (fun _ _ h => not_le.mpr h)
+      (fun _ _ h => ne_of_lt h)
+      (fun y => by have := Int.add_le_add_left (le_of_lt hdpos) y; simpa using this)
+      (fun x h => (houtside x h).symm) (absSym_of_right_blank hnvr)
 
 /-! ### Decoding a successful `run` into a `LoopCert`
 

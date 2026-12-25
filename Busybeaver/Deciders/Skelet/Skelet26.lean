@@ -163,7 +163,7 @@ lemma D_inc {n : Num} {a : Symbol 1} {m : PosNum} (h : Has0 m) :
 /-- Iterated increment by `u ≤ b m` (Coq `D_run`). -/
 lemma D_run {n : Num} {a : Symbol 1} {m : PosNum} (u : ℕ) (hu : u ≤ b m) :
     D n a m -[M]->* D ((u : Num) + n) a (addN u m) :=
-  D_run_of_inc (D := fun n m => D n a m) D_inc u hu
+  D_run_of_inc (fun n m => D n a m) D_inc u hu
 
 /-- Run to saturation (Coq `D_finish`). -/
 lemma D_finish {n : Num} {a : Symbol 1} {m : PosNum} :

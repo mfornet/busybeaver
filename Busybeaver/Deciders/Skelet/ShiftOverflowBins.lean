@@ -249,7 +249,7 @@ end SharedLeftSweeps
 /-! ### General counter iteration & simple-reset closure rules -/
 
 /-- General iterated counter increment (`D_run`) from any single-step `D_inc`. -/
-lemma D_run_of_inc {M : Machine 4 1} {D : Num → PosNum → Config 4 1}
+lemma D_run_of_inc {M : Machine 4 1} (D : Num → PosNum → Config 4 1)
     (hinc : ∀ {n : Num} {m : PosNum}, Has0 m → D n m -[M]->* D (Num.succ n) m.succ)
     {n : Num} {m : PosNum} (u : ℕ) (hu : u ≤ b m) :
     D n m -[M]->* D ((u : Num) + n) (addN u m) := by

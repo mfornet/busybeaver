@@ -93,7 +93,7 @@ lemma D_inc {n : Num} {m : PosNum} (h : Has0 m) :
 
 lemma D_run {n : Num} {m : PosNum} (u : ℕ) (hu : u ≤ b m) :
     D n m -[M]->* D ((u : Num) + n) (addN u m) :=
-  D_run_of_inc D_inc u hu
+  D_run_of_inc D D_inc u hu
 
 lemma D_finish {n : Num} {m : PosNum} :
     D n m -[M]->* D ((b m : Num) + n) (addN (b m) m) :=
