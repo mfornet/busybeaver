@@ -18,15 +18,9 @@ actual verifier.
 def boundedExplore (bound: ℕ) (M: Machine l s): HaltM M { s // default -[M]{bound}-> s } :=
   let rec boundedExploreCore (left: ℕ) {k} (hk: left + k = bound) (σ: { s // init -[M]{k}-> s }):
     HaltM M { s // default -[M]{bound}-> s } := match left with
-  | 0 => .unknown ⟨σ.val, by {
-    simp at hk
-    cases hk
-    exact σ.prop
-  }⟩
-  | n + 1 => M.stepH σ >>= boundedExploreCore n (by {
-    rw [← hk, Nat.add_comm k, Nat.add_assoc]
-  })
-  boundedExploreCore bound (by rfl) ⟨init, Machine.Multistep.refl⟩
+  | 0 => .unknown ⟨σ.val, by rw [Nat.zero_add] at hk; subst hk; exact σ.prop⟩
+  | n + 1 => M.stepH σ >>= boundedExploreCore n (by rw [← hk, Nat.add_right_comm]; rfl)
+  boundedExploreCore bound (Nat.add_zero bound) ⟨init, Machine.Multistep.refl⟩
 
 end TM.Table
 
@@ -45,33 +39,20 @@ def boundedExplore (bound : ℕ) (m : M) : HaltM m { s // default -[m]{bound}->'
     let rec boundedExploreCore (left : ℕ) {k b}
         (hk : left + k = bound) (σ : ExploreState m k b) :
         HaltM m { s // default -[m]{bound}->' s } := match left with
-    | 0 => .unknown ⟨σ.cfg, by
-        simp at hk
-        cases hk
-        exact σ.multistep⟩
+    | 0 => .unknown ⟨σ.cfg, by rw [Nat.zero_add] at hk; subst hk; exact σ.multistep⟩
     | n + 1 =>
         match hstep : TM.Model.step m σ.cfg with
         | ⟨dn, .halted _⟩ =>
-            .halts_prf b σ.cfg <| by
-              constructor
-              · simp [TM.Model.LastState, hstep]
-              · exact σ.multistepBase
+            .halts_prf b σ.cfg ⟨by simp [TM.Model.LastState, hstep], σ.multistepBase⟩
         | ⟨dn, .continue nxt⟩ =>
-            let σ' : ExploreState m (k + 1) (b + dn) := {
+            boundedExploreCore n (by rw [← hk, Nat.add_right_comm]; rfl) {
               cfg := nxt
-              multistep := by
-                have hcontinue : σ.cfg -[m]->' nxt := by
-                  simp [Step, hstep]
-                simpa using Multistep.trans σ.multistep (Multistep.single hcontinue)
-              multistepBase := by
-                have hbase : StepBase m dn σ.cfg nxt := by
-                  simp [StepBase, hstep]
-                simpa using MultistepBase.trans σ.multistepBase (MultistepBase.single hbase)
+              multistep := Multistep.trans σ.multistep
+                (Multistep.single (by simp [Step, hstep]))
+              multistepBase := MultistepBase.trans σ.multistepBase
+                (MultistepBase.single (n := dn) (by simp [StepBase, hstep]))
             }
-            boundedExploreCore n (by
-              simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hk) σ'
-
-    boundedExploreCore bound (by simp) {
+    boundedExploreCore bound (Nat.add_zero bound) {
       cfg := default
       multistep := Multistep.refl
       multistepBase := MultistepBase.refl

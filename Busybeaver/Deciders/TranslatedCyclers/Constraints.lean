@@ -14,104 +14,74 @@ open TM.Model
 
 variable {BM : Type _} [TM.Model BM]
 
-private lemma tstep_tick_eq {m : TickingMachine BM} {A B : TickingConfig BM} {t : Tick BM}
+lemma tstep_tick_eq {m : TickingMachine BM} {A B : TickingConfig BM} {t : Tick BM}
     (h : A t-[m:t]->' B) :
     t = (A.state, A.tape.head) := by
   unfold TReach.TStep stepTick at h
   cases hs : TM.Model.step m A with
   | mk dn outcome =>
       cases outcome <;> simp [hs] at h
-      simpa using h.2.symm
+      exact h.2.symm
 
 private lemma tstep_tape_eq {m : TickingMachine BM} {A B : TickingConfig BM} {t : Tick BM}
     (h : A t-[m:t]->' B) :
     B.tape = (A.tape.write (writeOfTick m t)).move (dirOfTick m t) := by
-  have ht : t = (A.state, A.tape.head) := tstep_tick_eq h
-  subst ht
+  obtain rfl := tstep_tick_eq h
   have hstep : A -[m]->' B := TReach.single_step h
   unfold TM.Model.Step at hstep
   rw [TM.Model.step_stmt m A] at hstep
   cases hstmt : TM.Model.stmt m A with
   | mk dn stmt =>
       cases stmt with
-      | halt =>
-          simp [hstmt] at hstep
+      | halt => simp [hstmt] at hstep
       | next sym dir state =>
-          simp [hstmt] at hstep
-          cases hstep
-          have hconfig :
-              TM.Model.stmt m (configOfTick ((A.state, A.tape.head) : Tick BM)) = TM.Model.stmt m A := by
-            apply TM.Model.stmt_eq_of_state_head_eq m
-            · simp [configOfTick]
-            · rfl
+          simp [hstmt] at hstep; cases hstep
+          have hconfig : TM.Model.stmt m (configOfTick ((A.state, A.tape.head) : Tick BM)) =
+              TM.Model.stmt m A := TM.Model.stmt_eq_of_state_head_eq m _ _ rfl rfl
           simp [writeOfTick, dirOfTick, stmtOfTick, hconfig, hstmt]
 
 private lemma tstep_nth_preStep {m : TickingMachine BM} {A B : TickingConfig BM} {t : Tick BM}
     (h : A t-[m:t]->' B) {i : Int} (hi : i ≠ 0) :
     B.tape.nth (i - shiftDelta (dirOfTick m t)) = A.tape.nth i := by
   rw [tstep_tape_eq h]
-  cases hdir : dirOfTick m t with
-  | left =>
-      rw [Turing.Tape.move_left_nth]
-      simpa [shiftDelta, hdir] using (Turing.Tape.write_nth_of_ne_zero _ _ hi)
-  | right =>
-      rw [Turing.Tape.move_right_nth]
-      simpa [shiftDelta, hdir] using (Turing.Tape.write_nth_of_ne_zero _ _ hi)
+  cases hdir : dirOfTick m t <;>
+    simp [shiftDelta, Turing.Tape.move_left_nth, Turing.Tape.move_right_nth,
+      Turing.Tape.write_nth_of_ne_zero _ _ hi, sub_eq_add_neg]
 
 lemma tstep_written_cell {m : TickingMachine BM} {A B : TickingConfig BM} {t : Tick BM}
     (h : A t-[m:t]->' B) :
     B.tape.nth (-shiftDelta (dirOfTick m t)) = writeOfTick m t := by
   rw [tstep_tape_eq h]
-  cases hdir : dirOfTick m t with
-  | left =>
-      rw [Turing.Tape.move_left_nth]
-      simpa [shiftDelta, hdir] using (Turing.Tape.write_nth_zero A.tape (writeOfTick m t))
-  | right =>
-      rw [Turing.Tape.move_right_nth]
-      simpa [shiftDelta, hdir] using (Turing.Tape.write_nth_zero A.tape (writeOfTick m t))
+  cases dirOfTick m t <;>
+    simp [shiftDelta, Turing.Tape.move_left_nth, Turing.Tape.move_right_nth, Turing.Tape.write]
 
 private lemma tstep_nth_shift {m : TickingMachine BM} {A B : TickingConfig BM} {t : Tick BM}
     (h : A t-[m:t]->' B) {i : Int}
     (hi : i ≠ -shiftDelta (dirOfTick m t)) :
     B.tape.nth i = A.tape.nth (i + shiftDelta (dirOfTick m t)) := by
-  have hi' : i + shiftDelta (dirOfTick m t) ≠ 0 := by
-    intro h0
-    apply hi
-    omega
-  simpa [sub_eq_add_neg, add_comm, add_left_comm, add_assoc] using
-    (tstep_nth_preStep h (i := i + shiftDelta (dirOfTick m t)) hi')
+  have hi' : i + shiftDelta (dirOfTick m t) ≠ 0 := fun h0 => hi (eq_neg_of_add_eq_zero_left h0)
+  simpa only [add_sub_cancel_right] using tstep_nth_preStep h hi'
 
 private lemma replay_first_step
     {m : TickingMachine BM} {A A₀ B₀ : TickingConfig BM} {t : Tick BM}
     (hRef : A₀ t-[m:t]->' B₀)
     (hState : A.state = A₀.state) (hHead : A.tape.head = A₀.tape.head) :
     ∃ B : TickingConfig BM, (A t-[m:t]->' B) ∧ B.state = B₀.state := by
-  have ht : t = (A₀.state, A₀.tape.head) := tstep_tick_eq hRef
-  have hstmtEq : TM.Model.stmt m A = TM.Model.stmt m A₀ := by
-    apply TM.Model.stmt_eq_of_state_head_eq m
-    · exact hState
-    · exact hHead
+  have ht := tstep_tick_eq hRef
+  have hstmtEq := TM.Model.stmt_eq_of_state_head_eq m A A₀ hState hHead
   have hstep : A₀ -[m]->' B₀ := TReach.single_step hRef
   unfold TM.Model.Step at hstep
   rw [TM.Model.step_stmt m A₀] at hstep
   cases hstmt0 : TM.Model.stmt m A₀ with
   | mk dn stmt =>
       cases stmt with
-      | halt =>
-          simp [hstmt0] at hstep
+      | halt => simp [hstmt0] at hstep
       | next sym dir state =>
-          simp [hstmt0] at hstep
-          cases hstep
-          let B : TickingConfig BM := {
-            state := state
-            tape := (A.tape.write sym).move dir
-          }
-          refine ⟨B, ?_, rfl⟩
-          subst ht
-          unfold TReach.TStep stepTick
-          rw [TM.Model.step_stmt m A]
-          rw [hstmtEq, hstmt0]
-          simp [B, hState, hHead]
+          simp [hstmt0] at hstep; cases hstep
+          refine ⟨⟨state, (A.tape.write sym).move dir⟩, ?_, rfl⟩
+          subst ht; unfold TReach.TStep stepTick
+          rw [TM.Model.step_stmt m A, hstmtEq, hstmt0]
+          simp [hState, hHead]
 
 /--
 The partial tape required at the start of a transcript.
@@ -457,8 +427,7 @@ lemma startConstraint_cons_ne_none_iff
     (m : TickingMachine BM) (t : Tick BM) (L : List (Tick BM)) (i : Int) :
     startConstraint m (t :: L) i ≠ none ↔
       i = 0 ∨ startConstraint m L (i - shiftDelta (dirOfTick m t)) ≠ none := by
-  rw [ne_eq, startConstraint_cons_eq_none_iff]
-  tauto
+  rw [ne_eq, startConstraint_cons_eq_none_iff, not_and_or, not_ne_iff]
 
 /-- Whenever the start constraint is defined anywhere, it is defined at the head (offset `0`): a
 nonempty visited set always contains `0`. -/

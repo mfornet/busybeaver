@@ -1,6 +1,3 @@
-import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Cases
 import Busybeaver.Deciders.BoundExplore
 import Busybeaver.Deciders.FAR
 import Busybeaver.Deciders.Loop1
@@ -10,6 +7,7 @@ import Busybeaver.Deciders.WFAR
 import Busybeaver.Enumerate.Perm
 import Busybeaver.Enumerate.Symmetry
 import Busybeaver.TM.Table.Parse
+import Busybeaver.Deciders.Skelet.EvStepTactics
 import Busybeaver.Deciders.Skelet.Skelet10
 import Busybeaver.Deciders.Skelet.Skelet15
 import Busybeaver.Deciders.Skelet.Skelet17
@@ -89,19 +87,19 @@ open Turing
 abbrev M : Machine 4 1 := sporadicMachine0
 
 -- Transition lemmas (A=0, B=1, C=2, D=3, E=4).
-lemma gA0 : M.get 0 0 = .next 1 .right 1 := by decide
-lemma gA1 : M.get 0 1 = .next 0 .left 4 := by decide
-lemma gB0 : M.get 1 0 = .next 1 .right 2 := by decide
-lemma gB1 : M.get 1 1 = .next 1 .right 1 := by decide
-lemma gC0 : M.get 2 0 = .next 1 .right 3 := by decide
-lemma gC1 : M.get 2 1 = .next 1 .left 2 := by decide
-lemma gD1 : M.get 3 1 = .next 0 .right 1 := by decide
-lemma gE1 : M.get 4 1 = .next 1 .left 0 := by decide
+lemma gA0 : M.get 0 0 = .next 1 .right 1 := rfl
+lemma gA1 : M.get 0 1 = .next 0 .left 4 := rfl
+lemma gB0 : M.get 1 0 = .next 1 .right 2 := rfl
+lemma gB1 : M.get 1 1 = .next 1 .right 1 := rfl
+lemma gC0 : M.get 2 0 = .next 1 .right 3 := rfl
+lemma gC1 : M.get 2 1 = .next 1 .left 2 := rfl
+lemma gD1 : M.get 3 1 = .next 0 .right 1 := rfl
+lemma gE1 : M.get 4 1 = .next 1 .left 0 := rfl
 -- Blank-edge transitions (head reading the blank `default`).
-lemma gA0d : M.get 0 default = .next 1 .right 1 := by decide
-lemma gB0d : M.get 1 default = .next 1 .right 2 := by decide
-lemma gC0d : M.get 2 default = .next 1 .right 3 := by decide
-lemma gD0d : M.get 3 default = .next 0 .left 4 := by decide
+lemma gA0d : M.get 0 default = .next 1 .right 1 := rfl
+lemma gB0d : M.get 1 default = .next 1 .right 2 := rfl
+lemma gC0d : M.get 2 default = .next 1 .right 3 := rfl
+lemma gD0d : M.get 3 default = .next 0 .left 4 := rfl
 
 /-- The `(10)^r` right-tail of the counter configuration (as a `ListBlank`). -/
 def tp : ℕ → ListBlank (Symbol 1)
@@ -124,37 +122,20 @@ lemma cons_zero_empty : ListBlank.cons (0 : Symbol 1) ∅ = ∅ :=
   ListBlank.cons_default_empty
 
 /-- The zigzag accumulator (with writes `1`, `0`) collapses to the `0 :: (10)^k` tail. -/
-lemma zztp (k : ℕ) : zigzagAcc (1 : Symbol 1) 0 k ∅ = ListBlank.cons 0 (tp k) := by
-  induction k with
-  | zero => simp [zigzagAcc, tp]
-  | succ k ih => simp [zigzagAcc, tp, ih]
+lemma zztp : ∀ k, zigzagAcc (1 : Symbol 1) 0 k ∅ = ListBlank.cons 0 (tp k)
+  | 0 => cons_zero_empty.symm
+  | k + 1 => by simp only [zigzagAcc, tp, zztp k]
 
 /-- One bounce: `F m (r+1)` reaches `F (m+1) r` (left edge → left edge). -/
 lemma bounce (m r : ℕ) : F m (r + 1) -[M]->+ F (m + 1) r := by
-  set N1 := 2 * m + r + 4 with hN1
-  -- (a) C reads 0 → D
-  have ha := step_right_mk' gC0 (Bl m ∅) (Bl (N1 + 1) (ListBlank.cons 𝟘 (tp (r + 1))))
-  -- (b) D reads 1 → B
-  have hb := step_right_mk' gD1 (ListBlank.cons 𝟙 (Bl m ∅)) (Bl N1 (ListBlank.cons 𝟘 (tp (r + 1))))
-  -- (c) B sweeps right over 1^N1
-  have hc := right_run gB1 N1 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl m ∅)))
-      (ListBlank.cons 𝟘 (tp (r + 1)))
-  -- (d) B reads 0 → C
-  have hd := step_right_mk' gB0 (Bl N1 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl m ∅)))) (tp (r + 1))
-  -- (e) C sweeps left over 1^(N1+1)
-  have he := left_run gC1 (N1 + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl m ∅)))
-      (ListBlank.cons 𝟘 (tp r))
-  -- (f) C reads 1 → C, lands on the new leftmost 0
-  have hf := step_left_mk' (l₀ := 𝟘) gC1 (ListBlank.cons 𝟙 (Bl m ∅))
-      (Bl (N1 + 1) (ListBlank.cons 𝟘 (tp r)))
-  have chain :
-      (⟨2, Tape.mk' (Bl m ∅)
-          (ListBlank.cons 𝟘 (Bl (N1 + 1) (ListBlank.cons 𝟘 (tp (r + 1)))))⟩ : Config 4 1)
-        -[M]{1 + 1 + N1 + 1 + (N1 + 1) + 1}->
-      ⟨2, Tape.mk' (ListBlank.cons 𝟙 (Bl m ∅))
-          (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (N1 + 1) (ListBlank.cons 𝟘 (tp r)))))⟩ :=
-    (((((Machine.Multistep.single ha).trans (Machine.Multistep.single hb)).trans hc).trans
-      (Machine.Multistep.single hd)).trans he).trans (Machine.Multistep.single hf)
+  set N1 := 2 * m + r + 4
+  have chain :=
+    (((((Machine.Multistep.single (step_right_mk' gC0 (Bl m ∅) (Bl (N1 + 1) (ListBlank.cons 𝟘 (tp (r + 1)))))).trans
+      (Machine.Multistep.single (step_right_mk' gD1 (ListBlank.cons 𝟙 (Bl m ∅)) (Bl N1 (ListBlank.cons 𝟘 (tp (r + 1))))))).trans
+      (right_run gB1 N1 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl m ∅))) (ListBlank.cons 𝟘 (tp (r + 1))))).trans
+      (Machine.Multistep.single (step_right_mk' gB0 (Bl N1 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl m ∅)))) (tp (r + 1))))).trans
+      (left_run gC1 (N1 + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl m ∅))) (ListBlank.cons 𝟘 (tp r)))).trans
+      (Machine.Multistep.single (step_left_mk' (l₀ := 𝟘) gC1 (ListBlank.cons 𝟙 (Bl m ∅)) (Bl (N1 + 1) (ListBlank.cons 𝟘 (tp r)))))
   have hsrc : F m (r + 1) = (⟨2, Tape.mk' (Bl m ∅)
       (ListBlank.cons 𝟘 (Bl (N1 + 1) (ListBlank.cons 𝟘 (tp (r + 1)))))⟩ : Config 4 1) := by
     unfold F; rw [show 2 * m + (r + 1) + 4 = N1 + 1 by omega]
@@ -163,98 +144,54 @@ lemma bounce (m r : ℕ) : F m (r + 1) -[M]->+ F (m + 1) r := by
       : Config 4 1) := by
     unfold F; rw [show 2 * (m + 1) + r + 4 = N1 + 1 + 1 by omega]; rfl
   rw [hsrc, htgt]
-  exact Machine.Progress.from_multistep' (by omega) chain
+  exact Machine.Progress.from_multistep' (Nat.succ_pos _) chain
 
 /-- The carry: `F m 0` reaches `F 0 (m+1)` (left edge → right edge → left edge). -/
 lemma reset (m : ℕ) : F m 0 -[M]->+ F 0 (m + 1) := by
-  -- (a) C reads 0 → D
-  have ha := step_right_mk' gC0 (Bl m ∅) (Bl (2 * m + 4) (ListBlank.cons 𝟘 (tp 0)))
-  -- (b) D reads 1 → B
-  have hb := step_right_mk' gD1 (ListBlank.cons 𝟙 (Bl m ∅)) (Bl (2 * m + 3) (ListBlank.cons 𝟘 (tp 0)))
-  -- (c) B sweeps right over 1^(2m+3) to the right edge
-  have hc := right_run gB1 (2 * m + 3) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl m ∅)))
-      (ListBlank.cons 𝟘 (tp 0))
-  -- (d) B reads 0 (last separator) → C
-  have hd := step_right_mk' gB0 (Bl (2 * m + 3) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl m ∅)))) (tp 0)
-  -- (e) C reads blank → D
-  have he := step_right_blank gC0d
-      (ListBlank.cons 𝟙 (Bl (2 * m + 3) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl m ∅)))))
-  -- (f) D reads blank → E, turning left
   have hf := step_left_blank (l₀ := 𝟙) gD0d
       (ListBlank.cons 𝟙 (Bl (2 * m + 3) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl m ∅)))))
   rw [cons_zero_empty] at hf
-  -- (g) E/A zigzag left over 1^(2m+5), building (10) pattern; ends in A reading separator 0
-  have hg := zigzag gE1 gA1 (m + 2) (0 : Symbol 1) (ListBlank.cons 𝟙 (Bl m ∅))
-      (∅ : ListBlank (Symbol 1))
-  -- (h) A reads 0 → B (turn around)
-  have hh := step_right_mk' gA0 (ListBlank.cons 𝟙 (Bl m ∅))
-      (ListBlank.cons 𝟙 (zigzagAcc 1 0 (m + 2) ∅))
-  -- (i) B reads 1
-  have hi := step_right_mk' gB1 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (Bl m ∅)))
-      (zigzagAcc 1 0 (m + 2) ∅)
-  -- (j) B reads 0 → C
-  have hj := step_right_mk' gB0 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (Bl m ∅))))
-      (ListBlank.cons 𝟙 (zigzagAcc 1 0 (m + 1) ∅))
-  -- (k) C sweeps left over 1^(m+4) to the far left
-  have hk := left_run gC1 (m + 4) (∅ : ListBlank (Symbol 1)) (zigzagAcc 1 0 (m + 1) ∅)
-  -- (l) C reads 1 → C, lands on the new leftmost 0
-  have hl := step_left_edge gC1 (Bl (m + 4) (zigzagAcc 1 0 (m + 1) ∅))
-  have chain := ((((((((((Machine.Multistep.single ha).trans
-      (Machine.Multistep.single hb)).trans hc).trans (Machine.Multistep.single hd)).trans
-      (Machine.Multistep.single he)).trans (Machine.Multistep.single hf)).trans hg).trans
-      (Machine.Multistep.single hh)).trans (Machine.Multistep.single hi)).trans
-      (Machine.Multistep.single hj)).trans hk |>.trans (Machine.Multistep.single hl)
+  have chain := ((((((((((Machine.Multistep.single
+      (step_right_mk' gC0 (Bl m ∅) (Bl (2 * m + 4) (ListBlank.cons 𝟘 (tp 0))))).trans
+      (Machine.Multistep.single (step_right_mk' gD1 (ListBlank.cons 𝟙 (Bl m ∅)) (Bl (2 * m + 3) (ListBlank.cons 𝟘 (tp 0)))))).trans
+      (right_run gB1 (2 * m + 3) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl m ∅))) (ListBlank.cons 𝟘 (tp 0)))).trans
+      (Machine.Multistep.single (step_right_mk' gB0 (Bl (2 * m + 3) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl m ∅)))) (tp 0)))).trans
+      (Machine.Multistep.single (step_right_blank gC0d (ListBlank.cons 𝟙 (Bl (2 * m + 3) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl m ∅)))))))).trans
+      (Machine.Multistep.single hf)).trans
+      (zigzag gE1 gA1 (m + 2) 𝟘 (ListBlank.cons 𝟙 (Bl m ∅)) (∅ : ListBlank (Symbol 1)))).trans
+      (Machine.Multistep.single (step_right_mk' gA0 (ListBlank.cons 𝟙 (Bl m ∅)) (ListBlank.cons 𝟙 (zigzagAcc 1 0 (m + 2) ∅))))).trans
+      (Machine.Multistep.single (step_right_mk' gB1 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (Bl m ∅))) (zigzagAcc 1 0 (m + 2) ∅)))).trans
+      (Machine.Multistep.single (step_right_mk' gB0 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (Bl m ∅)))) (ListBlank.cons 𝟙 (zigzagAcc 1 0 (m + 1) ∅))))).trans
+      (left_run gC1 (m + 4) (∅ : ListBlank (Symbol 1)) (zigzagAcc 1 0 (m + 1) ∅)) |>.trans
+      (Machine.Multistep.single (step_left_edge gC1 (Bl (m + 4) (zigzagAcc 1 0 (m + 1) ∅))))
   have htgt : (⟨2, Tape.mk' ∅
       (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (m + 4) (zigzagAcc 1 0 (m + 1) ∅))))⟩ : Config 4 1)
       = F 0 (m + 1) := by
-    unfold F; rw [show 2 * 0 + (m + 1) + 4 = m + 5 by omega, ← zztp]; rfl
+    unfold F; rw [Nat.mul_zero, Nat.zero_add, ← zztp]; rfl
   rw [← htgt]
-  exact Machine.Progress.from_multistep' (by omega) chain
+  exact Machine.Progress.from_multistep' (Nat.succ_pos _) chain
 
-/-- The initial configuration reaches the base case `F 0 0` of the counter family.
-Fourteen explicit steps from the all-blank tape. -/
+/-- The initial configuration reaches the base case `F 0 0` of the counter family. -/
 lemma enters : init -[M]->* F 0 0 := by
-  have s0 := step_right_blank gA0d (∅ : ListBlank (Symbol 1))
-  have s1 := step_right_blank gB0d (ListBlank.cons 𝟙 ∅)
-  have s2 := step_right_blank gC0d (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 ∅))
-  have s3 := step_left_blank (l₀ := 𝟙) gD0d (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 ∅))
-  rw [cons_zero_empty] at s3
-  have s4 := step_left_mk' (l₀ := 𝟙) gE1 (ListBlank.cons 𝟙 ∅) (∅ : ListBlank (Symbol 1))
-  have s5 := step_left_mk' (l₀ := 𝟙) gA1 (∅ : ListBlank (Symbol 1)) (ListBlank.cons 𝟙 ∅)
-  have s6 := step_left_edge gE1 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 ∅))
-  have s7 := step_right_mk' gA0 (∅ : ListBlank (Symbol 1))
-      (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 ∅)))
-  have s8 := step_right_mk' gB1 (ListBlank.cons 𝟙 ∅) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 ∅))
-  have s9 := step_right_mk' gB0 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 ∅)) (ListBlank.cons 𝟙 ∅)
-  have s10 := step_left_mk' (l₀ := 𝟙) gC1 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 ∅))
-      (∅ : ListBlank (Symbol 1))
-  have s11 := step_left_mk' (l₀ := 𝟙) gC1 (ListBlank.cons 𝟙 ∅) (ListBlank.cons 𝟙 ∅)
-  have s12 := step_left_mk' (l₀ := 𝟙) gC1 (∅ : ListBlank (Symbol 1))
-      (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 ∅))
-  have s13 := step_left_edge gC1 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 ∅)))
-  have chain := ((((((((((((Machine.Multistep.single s0).trans
-      (Machine.Multistep.single s1)).trans (Machine.Multistep.single s2)).trans
-      (Machine.Multistep.single s3)).trans (Machine.Multistep.single s4)).trans
-      (Machine.Multistep.single s5)).trans (Machine.Multistep.single s6)).trans
-      (Machine.Multistep.single s7)).trans (Machine.Multistep.single s8)).trans
-      (Machine.Multistep.single s9)).trans (Machine.Multistep.single s10)).trans
-      (Machine.Multistep.single s11)).trans (Machine.Multistep.single s12) |>.trans
-      (Machine.Multistep.single s13)
+  change (⟨0, Tape.mk' ∅ ∅⟩ : Config 4 1) -[M]->* F 0 0
   have htgt : F 0 0 = (⟨2, Tape.mk' ∅ (ListBlank.cons 𝟘 (Bl 4 ∅))⟩ : Config 4 1) := by
     unfold F; simp only [tp, cons_zero_empty]; rfl
-  have key : (⟨0, Tape.mk' ∅ ∅⟩ : Config 4 1) -[M]{14}-> F 0 0 := by
-    rw [htgt]; exact chain
-  exact Machine.Multistep.to_evstep key
+  rw [htgt]
+  evchain step_right_blank gA0d _, step_right_blank gB0d _, step_right_blank gC0d _,
+    step_left_blank (l₀ := 𝟙) gD0d _
+  rw [cons_zero_empty]
+  evsteps step_left_mk' (l₀ := 𝟙) gE1 _ _, step_left_mk' (l₀ := 𝟙) gA1 _ _,
+    step_left_edge gE1 _, step_right_mk' gA0 _ _, step_right_mk' gB1 _ _,
+    step_right_mk' gB0 _ _, step_left_mk' (l₀ := 𝟙) gC1 _ _,
+    step_left_mk' (l₀ := 𝟙) gC1 _ _, step_left_mk' (l₀ := 𝟙) gC1 _ _, step_left_edge gC1 _
 
-theorem nonHalting : ¬ M.halts init := by
-  have cs : ClosedSet M (fun C => ∃ m r, C = F m r) init := by
-    refine ⟨?_, ?_⟩
-    · rintro ⟨C, m, r, rfl⟩
-      cases r with
-      | zero => exact ⟨⟨F 0 (m + 1), 0, m + 1, rfl⟩, reset m⟩
-      | succ r => exact ⟨⟨F (m + 1) r, m + 1, r, rfl⟩, bounce m r⟩
-    · exact ⟨⟨F 0 0, 0, 0, rfl⟩, enters⟩
-  exact cs.nonHalting
+theorem nonHalting : ¬ M.halts init :=
+  ClosedSet.nonHalting (p := fun C => ∃ m r, C = F m r) ⟨fun ⟨_, m, r, hr⟩ => by
+    subst hr
+    cases r with
+    | zero => exact ⟨⟨F 0 (m + 1), 0, m + 1, rfl⟩, reset m⟩
+    | succ r => exact ⟨⟨F (m + 1) r, m + 1, r, rfl⟩, bounce m r⟩,
+    ⟨F 0 0, 0, 0, rfl⟩, enters⟩
 
 end SM0
 
@@ -284,18 +221,18 @@ open Turing
 abbrev M : Machine 4 1 := sporadicMachine1
 
 -- Transition lemmas (A=0, B=1, C=2, D=3, E=4).
-lemma gA0 : M.get 0 0 = .next 1 .right 1 := by decide
-lemma gA1 : M.get 0 1 = .next 1 .right 0 := by decide
-lemma gB0 : M.get 1 0 = .next 1 .right 2 := by decide
-lemma gB1 : M.get 1 1 = .next 1 .left 1 := by decide
-lemma gC1 : M.get 2 1 = .next 0 .right 0 := by decide
-lemma gD0 : M.get 3 0 = .next 1 .right 0 := by decide
-lemma gD1 : M.get 3 1 = .next 1 .left 4 := by decide
-lemma gE1 : M.get 4 1 = .next 0 .left 3 := by decide
+lemma gA0 : M.get 0 0 = .next 1 .right 1 := rfl
+lemma gA1 : M.get 0 1 = .next 1 .right 0 := rfl
+lemma gB0 : M.get 1 0 = .next 1 .right 2 := rfl
+lemma gB1 : M.get 1 1 = .next 1 .left 1 := rfl
+lemma gC1 : M.get 2 1 = .next 0 .right 0 := rfl
+lemma gD0 : M.get 3 0 = .next 1 .right 0 := rfl
+lemma gD1 : M.get 3 1 = .next 1 .left 4 := rfl
+lemma gE1 : M.get 4 1 = .next 0 .left 3 := rfl
 -- Blank-edge transitions (head reading the blank `default`).
-lemma gA0d : M.get 0 default = .next 1 .right 1 := by decide
-lemma gB0d : M.get 1 default = .next 1 .right 2 := by decide
-lemma gC0d : M.get 2 default = .next 0 .left 3 := by decide
+lemma gA0d : M.get 0 default = .next 1 .right 1 := rfl
+lemma gB0d : M.get 1 default = .next 1 .right 2 := rfl
+lemma gC0d : M.get 2 default = .next 0 .left 3 := rfl
 
 local notation "𝟙" => (1 : Symbol 1)
 local notation "𝟘" => (0 : Symbol 1)
@@ -318,35 +255,21 @@ lemma cons_zero_empty : ListBlank.cons (0 : Symbol 1) ∅ = ∅ :=
   ListBlank.cons_default_empty
 
 /-- The zigzag accumulator (with writes `0`, `1`) collapses to the `0 :: (01)^k` tail. -/
-lemma ztl (k : ℕ) :
-    ListBlank.cons (0 : Symbol 1) (zigzagAcc (0 : Symbol 1) 1 k (ListBlank.cons 1 ∅)) = tl (k + 1) := by
-  induction k with
-  | zero => simp [zigzagAcc, tl]
-  | succ k ih => simp [zigzagAcc, tl, ih]
+lemma ztl : ∀ k,
+    ListBlank.cons (0 : Symbol 1) (zigzagAcc (0 : Symbol 1) 1 k (ListBlank.cons 1 ∅)) = tl (k + 1)
+  | 0 => rfl
+  | k + 1 => by simp only [zigzagAcc, tl, ztl k]
 
 /-- One subbounce: `F a (r+1)` reaches `F (a+1) r` (consume one `(01)` pair). -/
 lemma subbounce (a r : ℕ) : F a (r + 1) -[M]->+ F (a + 1) r := by
-  set N := 2 * a + r + 3 with hN
-  -- (a) B reads 0 → C
-  have ha := step_right_mk' gB0 (Bl a ∅) (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))
-  -- (b) C reads 1 → A, planting a 0 in the block
-  have hb := step_right_mk' gC1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))
-  -- (c) A sweeps right over the rest of the block
-  have hc := right_run gA1 N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))
-  -- (d) A reads the separator 0 → B
-  have hd := step_right_mk' gA0 (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))) (ListBlank.cons 𝟙 (tl r))
-  -- (e) B sweeps left back over the block
-  have he := left_run gB1 (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (tl r)
-  -- (f) B reads 1 → B, landing on the planted 0
-  have hf := step_left_mk' (l₀ := 𝟘) gB1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl (N + 1) (tl r))
-  have chain :
-      (⟨1, Tape.mk' (Bl a ∅)
-          (ListBlank.cons 𝟘 (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))))⟩ : Config 4 1)
-        -[M]{1 + 1 + N + 1 + (N + 1) + 1}->
-      ⟨1, Tape.mk' (ListBlank.cons 𝟙 (Bl a ∅))
-          (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (N + 1) (tl r))))⟩ :=
-    (((((Machine.Multistep.single ha).trans (Machine.Multistep.single hb)).trans hc).trans
-      (Machine.Multistep.single hd)).trans he).trans (Machine.Multistep.single hf)
+  set N := 2 * a + r + 3
+  have chain :=
+    (((((Machine.Multistep.single (step_right_mk' gB0 (Bl a ∅) (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))))).trans
+      (Machine.Multistep.single (step_right_mk' gC1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))))).trans
+      (right_run gA1 N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))).trans
+      (Machine.Multistep.single (step_right_mk' gA0 (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))) (ListBlank.cons 𝟙 (tl r))))).trans
+      (left_run gB1 (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (tl r))).trans
+      (Machine.Multistep.single (step_left_mk' (l₀ := 𝟘) gB1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl (N + 1) (tl r))))
   have hsrc : F a (r + 1) = (⟨1, Tape.mk' (Bl a ∅)
       (ListBlank.cons 𝟘 (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))))⟩ : Config 4 1) := by
     unfold F; rw [show 2 * a + (r + 1) + 3 = N + 1 by omega]; rfl
@@ -354,90 +277,53 @@ lemma subbounce (a r : ℕ) : F a (r + 1) -[M]->+ F (a + 1) r := by
       (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (N + 1) (tl r))))⟩ : Config 4 1) := by
     unfold F; rw [show 2 * (a + 1) + r + 3 = N + 2 by omega]; rfl
   rw [hsrc, htgt]
-  exact Machine.Progress.from_multistep' (by omega) chain
+  exact Machine.Progress.from_multistep' (Nat.succ_pos _) chain
 
 /-- The finish: `F a 0` reaches `F 0 (a+1)` (right edge → zigzag back to left edge). -/
 lemma finish (a : ℕ) : F a 0 -[M]->+ F 0 (a + 1) := by
-  -- (a) B reads 0 → C
-  have ha := step_right_mk' gB0 (Bl a ∅) (Bl (2 * a + 3) (∅ : ListBlank (Symbol 1)))
-  -- (b) C reads 1 → A, planting a 0
-  have hb := step_right_mk' gC1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl (2 * a + 2) (∅ : ListBlank (Symbol 1)))
-  -- (c) A sweeps right over the rest of the block to the right edge
-  have hc := right_run gA1 (2 * a + 2) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))
-      (∅ : ListBlank (Symbol 1))
-  -- (d) A reads blank → B
-  have hd := step_right_blank gA0d (Bl (2 * a + 2) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))))
-  -- (e) B reads blank → C
-  have he := step_right_blank gB0d
-      (ListBlank.cons 𝟙 (Bl (2 * a + 2) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))))
-  -- (f) C reads blank → D, turning left
   have hf := step_left_blank (l₀ := 𝟙) gC0d
       (ListBlank.cons 𝟙 (Bl (2 * a + 2) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))))
   rw [cons_zero_empty] at hf
-  -- (g) D reads 1 → E (first zigzag step, peeled off to make the block odd)
-  have hg := step_left_mk' (l₀ := 𝟙) gD1 (Bl (2 * a + 2) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))))
-      (∅ : ListBlank (Symbol 1))
-  -- (h) E/D zigzag left over 1^(2a+3), building the (01) pattern; ends in D reading the planted 0
-  have hh := zigzag gE1 gD1 (a + 1) 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)) (ListBlank.cons 𝟙 ∅)
-  -- (i) D reads the planted 0 → A
-  have hi := step_right_mk' gD0 (ListBlank.cons 𝟙 (Bl a ∅))
-      (ListBlank.cons 𝟘 (zigzagAcc 𝟘 1 (a + 1) (ListBlank.cons 𝟙 ∅)))
-  -- (j) A reads 0 → B
-  have hj := step_right_mk' gA0 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (Bl a ∅)))
-      (zigzagAcc 𝟘 1 (a + 1) (ListBlank.cons 𝟙 ∅))
-  -- (k) B sweeps left over the new 1-block
-  have hk := left_run gB1 (a + 3) (∅ : ListBlank (Symbol 1))
-      (ListBlank.cons 𝟘 (zigzagAcc 𝟘 1 a (ListBlank.cons 𝟙 ∅)))
-  -- (l) B reads 1 → B, landing on the new leftmost 0
-  have hl := step_left_edge gB1 (Bl (a + 3) (ListBlank.cons 𝟘 (zigzagAcc 𝟘 1 a (ListBlank.cons 𝟙 ∅))))
-  have chain := ((((((((((Machine.Multistep.single ha).trans
-      (Machine.Multistep.single hb)).trans hc).trans (Machine.Multistep.single hd)).trans
-      (Machine.Multistep.single he)).trans (Machine.Multistep.single hf)).trans
-      (Machine.Multistep.single hg)).trans hh).trans (Machine.Multistep.single hi)).trans
-      (Machine.Multistep.single hj)).trans hk |>.trans (Machine.Multistep.single hl)
+  have chain := ((((((((((Machine.Multistep.single
+      (step_right_mk' gB0 (Bl a ∅) (Bl (2 * a + 3) (∅ : ListBlank (Symbol 1))))).trans
+      (Machine.Multistep.single (step_right_mk' gC1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl (2 * a + 2) (∅ : ListBlank (Symbol 1)))))).trans
+      (right_run gA1 (2 * a + 2) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (∅ : ListBlank (Symbol 1)))).trans
+      (Machine.Multistep.single (step_right_blank gA0d (Bl (2 * a + 2) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))))))).trans
+      (Machine.Multistep.single (step_right_blank gB0d (ListBlank.cons 𝟙 (Bl (2 * a + 2) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))))))).trans
+      (Machine.Multistep.single hf)).trans
+      (Machine.Multistep.single (step_left_mk' (l₀ := 𝟙) gD1 (Bl (2 * a + 2) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))) (∅ : ListBlank (Symbol 1))))).trans
+      (zigzag gE1 gD1 (a + 1) 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)) (ListBlank.cons 𝟙 ∅))).trans
+      (Machine.Multistep.single (step_right_mk' gD0 (ListBlank.cons 𝟙 (Bl a ∅)) (ListBlank.cons 𝟘 (zigzagAcc 𝟘 1 (a + 1) (ListBlank.cons 𝟙 ∅)))))).trans
+      (Machine.Multistep.single (step_right_mk' gA0 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (Bl a ∅))) (zigzagAcc 𝟘 1 (a + 1) (ListBlank.cons 𝟙 ∅))))).trans
+      (left_run gB1 (a + 3) (∅ : ListBlank (Symbol 1)) (ListBlank.cons 𝟘 (zigzagAcc 𝟘 1 a (ListBlank.cons 𝟙 ∅)))) |>.trans
+      (Machine.Multistep.single (step_left_edge gB1 (Bl (a + 3) (ListBlank.cons 𝟘 (zigzagAcc 𝟘 1 a (ListBlank.cons 𝟙 ∅))))))
   have htgt : (⟨1, Tape.mk' (∅ : ListBlank (Symbol 1))
       (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (a + 3) (ListBlank.cons 𝟘 (zigzagAcc 𝟘 1 a (ListBlank.cons 𝟙 ∅))))))⟩
       : Config 4 1) = F 0 (a + 1) := by
-    unfold F; rw [show 2 * 0 + (a + 1) + 3 = a + 4 by omega, ← ztl a]; rfl
+    unfold F; rw [Nat.mul_zero, Nat.zero_add, ← ztl a]; rfl
   rw [← htgt]
-  exact Machine.Progress.from_multistep' (by omega) chain
+  exact Machine.Progress.from_multistep' (Nat.succ_pos _) chain
 
-/-- The initial configuration reaches the base case `F 0 0` of the counter family.
-Ten explicit steps from the all-blank tape. -/
+/-- The initial configuration reaches the base case `F 0 0` of the counter family. -/
 lemma enters : init -[M]->* F 0 0 := by
-  have s0 := step_right_blank gA0d (∅ : ListBlank (Symbol 1))
-  have s1 := step_right_blank gB0d (ListBlank.cons 𝟙 ∅)
-  have s2 := step_left_blank (l₀ := 𝟙) gC0d (ListBlank.cons 𝟙 ∅)
-  rw [cons_zero_empty] at s2
-  have s3 := step_left_mk' (l₀ := 𝟙) gD1 (∅ : ListBlank (Symbol 1)) (∅ : ListBlank (Symbol 1))
-  have s4 := step_left_edge gE1 (ListBlank.cons 𝟙 ∅)
-  have s5 := step_right_mk' gD0 (∅ : ListBlank (Symbol 1)) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 ∅))
-  have s6 := step_right_mk' gA0 (ListBlank.cons 𝟙 ∅) (ListBlank.cons 𝟙 ∅)
-  have s7 := step_left_mk' (l₀ := 𝟙) gB1 (ListBlank.cons 𝟙 ∅) (∅ : ListBlank (Symbol 1))
-  have s8 := step_left_mk' (l₀ := 𝟙) gB1 (∅ : ListBlank (Symbol 1)) (ListBlank.cons 𝟙 ∅)
-  have s9 := step_left_edge gB1 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 ∅))
-  have chain :=
-    ((((((((Machine.Multistep.single s0).trans (Machine.Multistep.single s1)).trans
-      (Machine.Multistep.single s2)).trans (Machine.Multistep.single s3)).trans
-      (Machine.Multistep.single s4)).trans (Machine.Multistep.single s5)).trans
-      (Machine.Multistep.single s6)).trans (Machine.Multistep.single s7)).trans
-      (Machine.Multistep.single s8) |>.trans (Machine.Multistep.single s9)
+  change (⟨0, Tape.mk' ∅ ∅⟩ : Config 4 1) -[M]->* F 0 0
   have htgt : F 0 0 = (⟨1, Tape.mk' (∅ : ListBlank (Symbol 1))
       (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 ∅))))⟩ : Config 4 1) := by
     unfold F; simp only [tl]; rfl
-  have key : (⟨0, Tape.mk' ∅ ∅⟩ : Config 4 1) -[M]{10}-> F 0 0 := by
-    rw [htgt]; exact chain
-  exact Machine.Multistep.to_evstep key
+  rw [htgt]
+  evchain step_right_blank gA0d _, step_right_blank gB0d _, step_left_blank (l₀ := 𝟙) gC0d _
+  rw [cons_zero_empty]
+  evsteps step_left_mk' (l₀ := 𝟙) gD1 _ _, step_left_edge gE1 _, step_right_mk' gD0 _ _,
+    step_right_mk' gA0 _ _, step_left_mk' (l₀ := 𝟙) gB1 _ _,
+    step_left_mk' (l₀ := 𝟙) gB1 _ _, step_left_edge gB1 _
 
-theorem nonHalting : ¬ M.halts init := by
-  have cs : ClosedSet M (fun C => ∃ a r, C = F a r) init := by
-    refine ⟨?_, ?_⟩
-    · rintro ⟨C, a, r, rfl⟩
-      cases r with
-      | zero => exact ⟨⟨F 0 (a + 1), 0, a + 1, rfl⟩, finish a⟩
-      | succ r => exact ⟨⟨F (a + 1) r, a + 1, r, rfl⟩, subbounce a r⟩
-    · exact ⟨⟨F 0 0, 0, 0, rfl⟩, enters⟩
-  exact cs.nonHalting
+theorem nonHalting : ¬ M.halts init :=
+  ClosedSet.nonHalting (p := fun C => ∃ a r, C = F a r) ⟨fun ⟨_, a, r, hr⟩ => by
+    subst hr
+    cases r with
+    | zero => exact ⟨⟨F 0 (a + 1), 0, a + 1, rfl⟩, finish a⟩
+    | succ r => exact ⟨⟨F (a + 1) r, a + 1, r, rfl⟩, subbounce a r⟩,
+    ⟨F 0 0, 0, 0, rfl⟩, enters⟩
 
 end SM1
 
@@ -463,18 +349,18 @@ open Turing
 abbrev M : Machine 4 1 := sporadicMachine2
 
 -- Transition lemmas (A=0, B=1, C=2, D=3, E=4).
-lemma gA0 : M.get 0 0 = .next 1 .right 1 := by decide
-lemma gA1 : M.get 0 1 = .next 1 .right 4 := by decide
-lemma gB0 : M.get 1 0 = .next 1 .left 2 := by decide
-lemma gB1 : M.get 1 1 = .next 1 .right 1 := by decide
-lemma gC0 : M.get 2 0 = .next 0 .right 0 := by decide
-lemma gC1 : M.get 2 1 = .next 0 .left 3 := by decide
-lemma gD0 : M.get 3 0 = .next 1 .left 1 := by decide
-lemma gD1 : M.get 3 1 = .next 1 .left 3 := by decide
-lemma gE1 : M.get 4 1 = .next 0 .right 0 := by decide
+lemma gA0 : M.get 0 0 = .next 1 .right 1 := rfl
+lemma gA1 : M.get 0 1 = .next 1 .right 4 := rfl
+lemma gB0 : M.get 1 0 = .next 1 .left 2 := rfl
+lemma gB1 : M.get 1 1 = .next 1 .right 1 := rfl
+lemma gC0 : M.get 2 0 = .next 0 .right 0 := rfl
+lemma gC1 : M.get 2 1 = .next 0 .left 3 := rfl
+lemma gD0 : M.get 3 0 = .next 1 .left 1 := rfl
+lemma gD1 : M.get 3 1 = .next 1 .left 3 := rfl
+lemma gE1 : M.get 4 1 = .next 0 .right 0 := rfl
 -- Blank-edge transitions (head reading the blank `default`).
-lemma gA0d : M.get 0 default = .next 1 .right 1 := by decide
-lemma gB0d : M.get 1 default = .next 1 .left 2 := by decide
+lemma gA0d : M.get 0 default = .next 1 .right 1 := rfl
+lemma gB0d : M.get 1 default = .next 1 .left 2 := rfl
 
 local notation "𝟙" => (1 : Symbol 1)
 local notation "𝟘" => (0 : Symbol 1)
@@ -497,27 +383,13 @@ lemma cons_zero_empty : ListBlank.cons (0 : Symbol 1) ∅ = ∅ :=
 
 /-- One subbounce: `K q (j+1)` reaches `K (q+1) j` (absorb one comb pair). -/
 lemma subbounce (q j : ℕ) : K q (j + 1) -[M]->+ K (q + 1) j := by
-  -- (a) B reads 0 → C, diving left into the block
-  have ha := step_left_mk' (l₀ := 𝟙) gB0 (Bl (2 * q + j + 1) (comb (j + 1))) (Bl q ∅)
-  -- (b) C reads 1 → D, planting a 0
-  have hb := step_left_mk' (l₀ := 𝟙) gC1 (Bl (2 * q + j) (comb (j + 1))) (ListBlank.cons 𝟙 (Bl q ∅))
-  -- (c) D sweeps left over the block interior
-  have hc := left_run gD1 (2 * q + j) (comb (j + 1))
-      (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl q ∅)))
-  -- (d) D reads 1 → D, stepping onto the first comb 0
-  have hd := step_left_mk' (l₀ := 𝟘) gD1 (ListBlank.cons 𝟙 (comb j))
-      (Bl (2 * q + j) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl q ∅))))
-  -- (e) D reads 0 → B, planting a 1 (merging the comb pair into the block)
-  have he := step_left_mk' (l₀ := 𝟙) gD0 (comb j)
-      (ListBlank.cons 𝟙 (Bl (2 * q + j) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl q ∅)))))
-  -- (f) B sweeps right back to the planted 0
-  have hf := right_run gB1 (2 * q + j + 3) (comb j) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl q ∅)))
-  have chain :
-      (⟨1, Tape.mk' (Bl (2 * q + j + 2) (comb (j + 1))) (ListBlank.cons 𝟘 (Bl q ∅))⟩ : Config 4 1)
-        -[M]{1 + 1 + (2 * q + j) + 1 + 1 + (2 * q + j + 3)}->
-      ⟨1, Tape.mk' (Bl (2 * q + j + 3) (comb j)) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl q ∅)))⟩ :=
-    (((((Machine.Multistep.single ha).trans (Machine.Multistep.single hb)).trans hc).trans
-      (Machine.Multistep.single hd)).trans (Machine.Multistep.single he)).trans hf
+  have chain :=
+    (((((Machine.Multistep.single (step_left_mk' (l₀ := 𝟙) gB0 (Bl (2 * q + j + 1) (comb (j + 1))) (Bl q ∅))).trans
+      (Machine.Multistep.single (step_left_mk' (l₀ := 𝟙) gC1 (Bl (2 * q + j) (comb (j + 1))) (ListBlank.cons 𝟙 (Bl q ∅))))).trans
+      (left_run gD1 (2 * q + j) (comb (j + 1)) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl q ∅))))).trans
+      (Machine.Multistep.single (step_left_mk' (l₀ := 𝟘) gD1 (ListBlank.cons 𝟙 (comb j)) (Bl (2 * q + j) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl q ∅))))))).trans
+      (Machine.Multistep.single (step_left_mk' (l₀ := 𝟙) gD0 (comb j) (ListBlank.cons 𝟙 (Bl (2 * q + j) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl q ∅)))))))).trans
+      (right_run gB1 (2 * q + j + 3) (comb j) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl q ∅))))
   have hsrc : K q (j + 1) = (⟨1, Tape.mk' (Bl (2 * q + j + 2) (comb (j + 1)))
       (ListBlank.cons 𝟘 (Bl q ∅))⟩ : Config 4 1) := by
     unfold K; rw [show 2 * q + (j + 1) + 1 = 2 * q + j + 2 by omega]
@@ -525,13 +397,12 @@ lemma subbounce (q j : ℕ) : K q (j + 1) -[M]->+ K (q + 1) j := by
       (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl q ∅)))⟩ : Config 4 1) := by
     unfold K; rw [show 2 * (q + 1) + j + 1 = 2 * q + j + 3 by omega]; rfl
   rw [hsrc, htgt]
-  exact Machine.Progress.from_multistep' (by omega) chain
+  exact Machine.Progress.from_multistep' (Nat.succ_pos _) chain
 
 /-- The rightward zig-zag accumulator collapses to the `(01)^n` comb. -/
-lemma combeq (n : ℕ) : zigzagAcc (1 : Symbol 1) 0 n ∅ = comb n := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp only [zigzagAcc, comb, ih]
+lemma combeq : ∀ n, zigzagAcc (1 : Symbol 1) 0 n ∅ = comb n
+  | 0 => rfl
+  | n + 1 => by simp only [zigzagAcc, comb, combeq n]
 
 lemma Bl_zero (L : ListBlank (Symbol 1)) : Bl 0 L = L := rfl
 
@@ -541,83 +412,45 @@ lemma Bl_cons (n : ℕ) (L : ListBlank (Symbol 1)) :
 /-- The reset: `K (m+1) 0` reaches `K 0 (m+2)` (run to the left edge, then rebuild
 a fresh comb on the way back right). -/
 lemma reset (m : ℕ) : K (m + 1) 0 -[M]->+ K 0 (m + 2) := by
-  -- (a) B reads 0 → C, diving left
-  have ha := step_left_mk' (l₀ := 𝟙) gB0 (Bl (2 * m + 2) (∅ : ListBlank (Symbol 1))) (Bl (m + 1) ∅)
-  -- (b) C reads 1 → D, planting a 0
-  have hb := step_left_mk' (l₀ := 𝟙) gC1 (Bl (2 * m + 1) (∅ : ListBlank (Symbol 1)))
-      (ListBlank.cons 𝟙 (Bl (m + 1) ∅))
-  -- (c) D sweeps left over the block interior
-  have hc := left_run gD1 (2 * m + 1) (∅ : ListBlank (Symbol 1))
-      (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (m + 1) ∅)))
-  -- (d) D reads the last 1 at the left edge → fresh blank
-  have hd := step_left_edge gD1 (Bl (2 * m + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (m + 1) ∅))))
-  -- (e) D reads blank → B, planting a 1
-  have he := step_left_edge gD0
-      (ListBlank.cons 𝟙 (Bl (2 * m + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (m + 1) ∅)))))
-  -- (f) B reads blank → C
-  have hf := step_left_edge gB0
-      (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (Bl (2 * m + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (m + 1) ∅))))))
-  -- (g) C reads blank → A
-  have hg := step_right_mk' gC0 (∅ : ListBlank (Symbol 1))
-      (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (Bl (2 * m + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (m + 1) ∅)))))))
-  -- (h) A/E zig-zag right over the even block, building the new comb on the left
-  have hi := zigzag_pairs_right gA1 gE1 (m + 2) (ListBlank.cons 𝟘 ∅)
-      (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (m + 1) ∅)))
-  -- (i) A reads the separator 0 → B
-  have hj := step_right_mk' gA0 (zigzagAcc 𝟙 0 (m + 2) (ListBlank.cons 𝟘 ∅)) (ListBlank.cons 𝟙 (Bl (m + 1) ∅))
-  -- (j) B sweeps right over the second block to the right edge
-  have hk := right_run gB1 (m + 2) (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 (m + 2) (ListBlank.cons 𝟘 ∅)))
-      (∅ : ListBlank (Symbol 1))
-  have chain := ((((((((Machine.Multistep.single ha).trans
-      (Machine.Multistep.single hb)).trans hc).trans (Machine.Multistep.single hd)).trans
-      (Machine.Multistep.single he)).trans (Machine.Multistep.single hf)).trans
-      (Machine.Multistep.single hg)).trans hi).trans (Machine.Multistep.single hj) |>.trans hk
+  have chain := ((((((((Machine.Multistep.single
+      (step_left_mk' (l₀ := 𝟙) gB0 (Bl (2 * m + 2) (∅ : ListBlank (Symbol 1))) (Bl (m + 1) ∅))).trans
+      (Machine.Multistep.single (step_left_mk' (l₀ := 𝟙) gC1 (Bl (2 * m + 1) (∅ : ListBlank (Symbol 1))) (ListBlank.cons 𝟙 (Bl (m + 1) ∅))))).trans
+      (left_run gD1 (2 * m + 1) (∅ : ListBlank (Symbol 1)) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (m + 1) ∅))))).trans
+      (Machine.Multistep.single (step_left_edge gD1 (Bl (2 * m + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (m + 1) ∅))))))).trans
+      (Machine.Multistep.single (step_left_edge gD0 (ListBlank.cons 𝟙 (Bl (2 * m + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (m + 1) ∅)))))))).trans
+      (Machine.Multistep.single (step_left_edge gB0 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (Bl (2 * m + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (m + 1) ∅))))))))).trans
+      (Machine.Multistep.single (step_right_mk' gC0 (∅ : ListBlank (Symbol 1)) (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (Bl (2 * m + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (m + 1) ∅)))))))))).trans
+      (zigzag_pairs_right gA1 gE1 (m + 2) (ListBlank.cons 𝟘 ∅) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (m + 1) ∅))))).trans
+      (Machine.Multistep.single (step_right_mk' gA0 (zigzagAcc 𝟙 0 (m + 2) (ListBlank.cons 𝟘 ∅)) (ListBlank.cons 𝟙 (Bl (m + 1) ∅)))) |>.trans
+      (right_run gB1 (m + 2) (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 (m + 2) (ListBlank.cons 𝟘 ∅))) (∅ : ListBlank (Symbol 1)))
   have htgt : (⟨1, Tape.mk' (Bl (m + 2) (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 (m + 2) (ListBlank.cons 𝟘 ∅))))
       (∅ : ListBlank (Symbol 1))⟩ : Config 4 1) = K 0 (m + 2) := by
     unfold K
-    simp only [cons_zero_empty, combeq, Bl_cons, Bl_zero,
-      show 2 * 0 + (m + 2) + 1 = m + 3 by omega]
+    simp only [cons_zero_empty, combeq, Bl_cons, Bl_zero, Nat.mul_zero, Nat.zero_add]
   rw [← htgt]
-  exact Machine.Progress.from_multistep' (by omega) chain
+  exact Machine.Progress.from_multistep' (Nat.succ_pos _) chain
 
-/-- The initial configuration reaches the base case `K 0 1` of the counter family.
-Ten explicit steps from the all-blank tape. -/
+/-- The initial configuration reaches the base case `K 0 1` of the counter family. -/
 lemma enters : init -[M]->* K 0 1 := by
-  have s0 := step_right_blank gA0d (∅ : ListBlank (Symbol 1))
-  have s1 := step_left_blank (l₀ := 𝟙) gB0d (∅ : ListBlank (Symbol 1))
-  have s2 := step_left_edge gC1 (ListBlank.cons 𝟙 ∅)
-  have s3 := step_left_edge gD0 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 ∅))
-  have s4 := step_left_edge gB0 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 ∅)))
-  have s5 := step_right_mk' gC0 (∅ : ListBlank (Symbol 1))
-      (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 ∅))))
-  have s6 := step_right_mk' gA1 (ListBlank.cons 𝟘 ∅) (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 ∅)))
-  have s7 := step_right_mk' gE1 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 ∅)) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 ∅))
-  have s8 := step_right_mk' gA0 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 ∅))) (ListBlank.cons 𝟙 ∅)
-  have s9 := step_right_mk' gB1 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 ∅))))
-      (∅ : ListBlank (Symbol 1))
-  have chain := ((((((((Machine.Multistep.single s0).trans
-      (Machine.Multistep.single s1)).trans (Machine.Multistep.single s2)).trans
-      (Machine.Multistep.single s3)).trans (Machine.Multistep.single s4)).trans
-      (Machine.Multistep.single s5)).trans (Machine.Multistep.single s6)).trans
-      (Machine.Multistep.single s7)).trans (Machine.Multistep.single s8) |>.trans
-      (Machine.Multistep.single s9)
+  change (⟨0, Tape.mk' ∅ ∅⟩ : Config 4 1) -[M]->* K 0 1
   have htgt : K 0 1 = (⟨1, Tape.mk' (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘
       (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 ∅))))) (∅ : ListBlank (Symbol 1))⟩ : Config 4 1) := by
     unfold K; simp only [comb, cons_zero_empty, Bl_zero]; rfl
   rw [htgt]
-  exact Machine.Multistep.to_evstep chain
+  evsteps step_right_blank gA0d _, step_left_blank (l₀ := 𝟙) gB0d _, step_left_edge gC1 _,
+    step_left_edge gD0 _, step_left_edge gB0 _, step_right_mk' gC0 _ _,
+    step_right_mk' gA1 _ _, step_right_mk' gE1 _ _, step_right_mk' gA0 _ _,
+    step_right_mk' gB1 _ _
 
-theorem nonHalting : ¬ M.halts init := by
-  have cs : ClosedSet M (fun C => ∃ q j, q + j ≥ 1 ∧ C = K q j) init := by
-    refine ⟨?_, ?_⟩
-    · rintro ⟨C, q, j, hqj, rfl⟩
-      cases j with
-      | zero =>
+theorem nonHalting : ¬ M.halts init :=
+  ClosedSet.nonHalting (p := fun C => ∃ q j, q + j ≥ 1 ∧ C = K q j) ⟨fun ⟨_, q, j, hqj, hr⟩ => by
+    subst hr
+    cases j with
+    | zero =>
         obtain ⟨q', rfl⟩ : ∃ q', q = q' + 1 := ⟨q - 1, by omega⟩
-        exact ⟨⟨K 0 (q' + 2), 0, q' + 2, by omega, rfl⟩, reset q'⟩
-      | succ j => exact ⟨⟨K (q + 1) j, q + 1, j, by omega, rfl⟩, subbounce q j⟩
-    · exact ⟨⟨K 0 1, 0, 1, by omega, rfl⟩, enters⟩
-  exact cs.nonHalting
+        exact ⟨⟨K 0 (q' + 2), 0, q' + 2, Nat.succ_pos _, rfl⟩, reset q'⟩
+    | succ j => exact ⟨⟨K (q + 1) j, q + 1, j, Nat.le_add_right_of_le (Nat.succ_pos q), rfl⟩, subbounce q j⟩,
+    ⟨K 0 1, 0, 1, Nat.le_refl 1, rfl⟩, enters⟩
 
 end SM2
 
@@ -640,18 +473,18 @@ open Turing
 abbrev M : Machine 4 1 := sporadicMachine3
 
 -- Transition lemmas (A=0, B=1, C=2, D=3, E=4).
-lemma gA0 : M.get 0 0 = .next 1 .right 1 := by decide
-lemma gA1 : M.get 0 1 = .next 1 .left 0 := by decide
-lemma gB1 : M.get 1 1 = .next 0 .right 4 := by decide
-lemma gC1 : M.get 2 1 = .next 1 .left 3 := by decide
-lemma gD0 : M.get 3 0 = .next 1 .right 0 := by decide
-lemma gD1 : M.get 3 1 = .next 0 .left 2 := by decide
-lemma gE0 : M.get 4 0 = .next 1 .right 0 := by decide
-lemma gE1 : M.get 4 1 = .next 1 .right 4 := by decide
+lemma gA0 : M.get 0 0 = .next 1 .right 1 := rfl
+lemma gA1 : M.get 0 1 = .next 1 .left 0 := rfl
+lemma gB1 : M.get 1 1 = .next 0 .right 4 := rfl
+lemma gC1 : M.get 2 1 = .next 1 .left 3 := rfl
+lemma gD0 : M.get 3 0 = .next 1 .right 0 := rfl
+lemma gD1 : M.get 3 1 = .next 0 .left 2 := rfl
+lemma gE0 : M.get 4 0 = .next 1 .right 0 := rfl
+lemma gE1 : M.get 4 1 = .next 1 .right 4 := rfl
 -- Blank-edge transitions (head reading the blank `default`).
-lemma gA0d : M.get 0 default = .next 1 .right 1 := by decide
-lemma gB0d : M.get 1 default = .next 0 .left 2 := by decide
-lemma gE0d : M.get 4 default = .next 1 .right 0 := by decide
+lemma gA0d : M.get 0 default = .next 1 .right 1 := rfl
+lemma gB0d : M.get 1 default = .next 0 .left 2 := rfl
+lemma gE0d : M.get 4 default = .next 1 .right 0 := rfl
 
 local notation "𝟙" => (1 : Symbol 1)
 local notation "𝟘" => (0 : Symbol 1)
@@ -673,28 +506,20 @@ lemma cons_zero_empty : ListBlank.cons (0 : Symbol 1) ∅ = ∅ :=
   ListBlank.cons_default_empty
 
 /-- The zig-zag accumulator collapses to the `(01)^n` comb. -/
-lemma ztl (n : ℕ) : zigzagAcc (1 : Symbol 1) 0 n ∅ = tl n := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp only [zigzagAcc, tl, ih]
+lemma ztl : ∀ n, zigzagAcc (1 : Symbol 1) 0 n ∅ = tl n
+  | 0 => rfl
+  | n + 1 => by simp only [zigzagAcc, tl, ztl n]
 
 /-- One subbounce: `F a (r+1)` reaches `F (a+1) r`. -/
 lemma subbounce (a r : ℕ) : F a (r + 1) -[M]->+ F (a + 1) r := by
-  set N := 2 * a + r + 2 with hN
-  have ha := step_right_mk' gA0 (Bl a ∅) (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))
-  have hb := step_right_mk' gB1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))
-  have hc := right_run gE1 N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))
-  have hd := step_right_mk' gE0 (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))) (ListBlank.cons 𝟙 (tl r))
-  have he := left_run gA1 (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (tl r)
-  have hf := step_left_mk' (l₀ := 𝟘) gA1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl (N + 1) (tl r))
-  have chain :
-      (⟨0, Tape.mk' (Bl a ∅)
-          (ListBlank.cons 𝟘 (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))))⟩ : Config 4 1)
-        -[M]{1 + 1 + N + 1 + (N + 1) + 1}->
-      ⟨0, Tape.mk' (ListBlank.cons 𝟙 (Bl a ∅))
-          (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (N + 1) (tl r))))⟩ :=
-    (((((Machine.Multistep.single ha).trans (Machine.Multistep.single hb)).trans hc).trans
-      (Machine.Multistep.single hd)).trans he).trans (Machine.Multistep.single hf)
+  set N := 2 * a + r + 2
+  have chain :=
+    (((((Machine.Multistep.single (step_right_mk' gA0 (Bl a ∅) (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))))).trans
+      (Machine.Multistep.single (step_right_mk' gB1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))))).trans
+      (right_run gE1 N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))).trans
+      (Machine.Multistep.single (step_right_mk' gE0 (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))) (ListBlank.cons 𝟙 (tl r))))).trans
+      (left_run gA1 (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (tl r))).trans
+      (Machine.Multistep.single (step_left_mk' (l₀ := 𝟘) gA1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl (N + 1) (tl r))))
   have hsrc : F a (r + 1) = (⟨0, Tape.mk' (Bl a ∅)
       (ListBlank.cons 𝟘 (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))))⟩ : Config 4 1) := by
     unfold F; rw [show 2 * a + (r + 1) + 2 = N + 1 by omega]; rfl
@@ -702,60 +527,48 @@ lemma subbounce (a r : ℕ) : F a (r + 1) -[M]->+ F (a + 1) r := by
       (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (N + 1) (tl r))))⟩ : Config 4 1) := by
     unfold F; rw [show 2 * (a + 1) + r + 2 = N + 2 by omega]; rfl
   rw [hsrc, htgt]
-  exact Machine.Progress.from_multistep' (by omega) chain
+  exact Machine.Progress.from_multistep' (Nat.succ_pos _) chain
 
 /-- The finish: `F a 0` reaches `F 0 (a+1)`. -/
 lemma finish (a : ℕ) : F a 0 -[M]->+ F 0 (a + 1) := by
-  have ha := step_right_mk' gA0 (Bl a ∅) (Bl (2 * a + 2) (∅ : ListBlank (Symbol 1)))
-  have hb := step_right_mk' gB1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl (2 * a + 1) (∅ : ListBlank (Symbol 1)))
-  have hc := right_run gE1 (2 * a + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (∅ : ListBlank (Symbol 1))
-  have hd := step_right_blank gE0d (Bl (2 * a + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))))
-  have he := step_right_blank gA0d
-      (ListBlank.cons 𝟙 (Bl (2 * a + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))))
   have hf := step_left_blank (l₀ := 𝟙) gB0d
       (ListBlank.cons 𝟙 (Bl (2 * a + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))))
   rw [cons_zero_empty] at hf
-  have hg := zigzag gC1 gD1 (a + 1) 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)) (∅ : ListBlank (Symbol 1))
-  have hh := step_right_mk' gD0 (ListBlank.cons 𝟙 (Bl a ∅)) (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 (a + 1) ∅))
-  have hi := left_run gA1 (a + 2) (∅ : ListBlank (Symbol 1)) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 a ∅)))
-  have hj := step_left_edge gA1 (Bl (a + 2) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 a ∅))))
-  have chain := ((((((((Machine.Multistep.single ha).trans
-      (Machine.Multistep.single hb)).trans hc).trans (Machine.Multistep.single hd)).trans
-      (Machine.Multistep.single he)).trans (Machine.Multistep.single hf)).trans hg).trans
-      (Machine.Multistep.single hh)).trans hi |>.trans (Machine.Multistep.single hj)
+  have chain := ((((((((Machine.Multistep.single
+      (step_right_mk' gA0 (Bl a ∅) (Bl (2 * a + 2) (∅ : ListBlank (Symbol 1))))).trans
+      (Machine.Multistep.single (step_right_mk' gB1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl (2 * a + 1) (∅ : ListBlank (Symbol 1)))))).trans
+      (right_run gE1 (2 * a + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (∅ : ListBlank (Symbol 1)))).trans
+      (Machine.Multistep.single (step_right_blank gE0d (Bl (2 * a + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))))))).trans
+      (Machine.Multistep.single (step_right_blank gA0d (ListBlank.cons 𝟙 (Bl (2 * a + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))))))).trans
+      (Machine.Multistep.single hf)).trans
+      (zigzag gC1 gD1 (a + 1) 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)) (∅ : ListBlank (Symbol 1)))).trans
+      (Machine.Multistep.single (step_right_mk' gD0 (ListBlank.cons 𝟙 (Bl a ∅)) (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 (a + 1) ∅))))).trans
+      (left_run gA1 (a + 2) (∅ : ListBlank (Symbol 1)) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 a ∅)))) |>.trans
+      (Machine.Multistep.single (step_left_edge gA1 (Bl (a + 2) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 a ∅))))))
   have htgt : (⟨0, Tape.mk' (∅ : ListBlank (Symbol 1))
       (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (a + 2) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 a ∅))))))⟩
       : Config 4 1) = F 0 (a + 1) := by
-    unfold F; rw [show 2 * 0 + (a + 1) + 2 = a + 3 by omega, ztl a]; rfl
+    unfold F; rw [Nat.mul_zero, Nat.zero_add, ztl a]; rfl
   rw [← htgt]
-  exact Machine.Progress.from_multistep' (by omega) chain
+  exact Machine.Progress.from_multistep' (Nat.succ_pos _) chain
 
-/-- The initial configuration reaches the base case `F 0 0`. Six explicit steps. -/
+/-- The initial configuration reaches the base case `F 0 0`. -/
 lemma enters : init -[M]->* F 0 0 := by
-  have s0 := step_right_blank gA0d (∅ : ListBlank (Symbol 1))
-  have s1 := step_left_blank (l₀ := 𝟙) gB0d (∅ : ListBlank (Symbol 1))
-  have s2 := step_left_edge gC1 (ListBlank.cons 𝟘 ∅)
-  have s3 := step_right_mk' gD0 (∅ : ListBlank (Symbol 1)) (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 ∅))
-  have s4 := step_left_mk' (l₀ := 𝟙) gA1 (∅ : ListBlank (Symbol 1)) (ListBlank.cons 𝟘 ∅)
-  have s5 := step_left_edge gA1 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 ∅))
-  have chain := (((((Machine.Multistep.single s0).trans (Machine.Multistep.single s1)).trans
-      (Machine.Multistep.single s2)).trans (Machine.Multistep.single s3)).trans
-      (Machine.Multistep.single s4)) |>.trans (Machine.Multistep.single s5)
+  change (⟨0, Tape.mk' ∅ ∅⟩ : Config 4 1) -[M]->* F 0 0
   have htgt : F 0 0 = (⟨0, Tape.mk' (∅ : ListBlank (Symbol 1))
       (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 ∅))))⟩ : Config 4 1) := by
     unfold F; simp only [tl, cons_zero_empty]; rfl
   rw [htgt]
-  exact Machine.Multistep.to_evstep chain
+  evsteps step_right_blank gA0d _, step_left_blank (l₀ := 𝟙) gB0d _, step_left_edge gC1 _,
+    step_right_mk' gD0 _ _, step_left_mk' (l₀ := 𝟙) gA1 _ _, step_left_edge gA1 _
 
-theorem nonHalting : ¬ M.halts init := by
-  have cs : ClosedSet M (fun C => ∃ a r, C = F a r) init := by
-    refine ⟨?_, ?_⟩
-    · rintro ⟨C, a, r, rfl⟩
-      cases r with
-      | zero => exact ⟨⟨F 0 (a + 1), 0, a + 1, rfl⟩, finish a⟩
-      | succ r => exact ⟨⟨F (a + 1) r, a + 1, r, rfl⟩, subbounce a r⟩
-    · exact ⟨⟨F 0 0, 0, 0, rfl⟩, enters⟩
-  exact cs.nonHalting
+theorem nonHalting : ¬ M.halts init :=
+  ClosedSet.nonHalting (p := fun C => ∃ a r, C = F a r) ⟨fun ⟨_, a, r, hr⟩ => by
+    subst hr
+    cases r with
+    | zero => exact ⟨⟨F 0 (a + 1), 0, a + 1, rfl⟩, finish a⟩
+    | succ r => exact ⟨⟨F (a + 1) r, a + 1, r, rfl⟩, subbounce a r⟩,
+    ⟨F 0 0, 0, 0, rfl⟩, enters⟩
 
 end SM3
 
@@ -776,17 +589,17 @@ open Turing
 
 abbrev M : Machine 4 1 := sporadicMachine4
 
-lemma gA0 : M.get 0 0 = .next 1 .right 1 := by decide
-lemma gA1 : M.get 0 1 = .next 1 .left 0 := by decide
-lemma gB1 : M.get 1 1 = .next 0 .right 4 := by decide
-lemma gC1 : M.get 2 1 = .next 1 .left 3 := by decide
-lemma gD0 : M.get 3 0 = .next 1 .left 0 := by decide
-lemma gD1 : M.get 3 1 = .next 0 .left 2 := by decide
-lemma gE0 : M.get 4 0 = .next 1 .right 0 := by decide
-lemma gE1 : M.get 4 1 = .next 1 .right 4 := by decide
-lemma gA0d : M.get 0 default = .next 1 .right 1 := by decide
-lemma gB0d : M.get 1 default = .next 0 .left 2 := by decide
-lemma gE0d : M.get 4 default = .next 1 .right 0 := by decide
+lemma gA0 : M.get 0 0 = .next 1 .right 1 := rfl
+lemma gA1 : M.get 0 1 = .next 1 .left 0 := rfl
+lemma gB1 : M.get 1 1 = .next 0 .right 4 := rfl
+lemma gC1 : M.get 2 1 = .next 1 .left 3 := rfl
+lemma gD0 : M.get 3 0 = .next 1 .left 0 := rfl
+lemma gD1 : M.get 3 1 = .next 0 .left 2 := rfl
+lemma gE0 : M.get 4 0 = .next 1 .right 0 := rfl
+lemma gE1 : M.get 4 1 = .next 1 .right 4 := rfl
+lemma gA0d : M.get 0 default = .next 1 .right 1 := rfl
+lemma gB0d : M.get 1 default = .next 0 .left 2 := rfl
+lemma gE0d : M.get 4 default = .next 1 .right 0 := rfl
 
 local notation "𝟙" => (1 : Symbol 1)
 local notation "𝟘" => (0 : Symbol 1)
@@ -804,31 +617,23 @@ def F (a r : ℕ) : Config 4 1 :=
 lemma cons_zero_empty : ListBlank.cons (0 : Symbol 1) ∅ = ∅ :=
   ListBlank.cons_default_empty
 
-lemma ztl (n : ℕ) : zigzagAcc (1 : Symbol 1) 0 n ∅ = tl n := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp only [zigzagAcc, tl, ih]
+lemma ztl : ∀ n, zigzagAcc (1 : Symbol 1) 0 n ∅ = tl n
+  | 0 => rfl
+  | n + 1 => by simp only [zigzagAcc, tl, ztl n]
 
 lemma Bl_cons (n : ℕ) (L : ListBlank (Symbol 1)) :
     Bl n (ListBlank.cons 1 L) = Bl (n + 1) L := (replicate_succ_append 1 n L).symm
 
 /-- One subbounce: `F a (r+1)` reaches `F (a+1) r` (same as SM3). -/
 lemma subbounce (a r : ℕ) : F a (r + 1) -[M]->+ F (a + 1) r := by
-  set N := 2 * a + r + 2 with hN
-  have ha := step_right_mk' gA0 (Bl a ∅) (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))
-  have hb := step_right_mk' gB1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))
-  have hc := right_run gE1 N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))
-  have hd := step_right_mk' gE0 (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))) (ListBlank.cons 𝟙 (tl r))
-  have he := left_run gA1 (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (tl r)
-  have hf := step_left_mk' (l₀ := 𝟘) gA1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl (N + 1) (tl r))
-  have chain :
-      (⟨0, Tape.mk' (Bl a ∅)
-          (ListBlank.cons 𝟘 (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))))⟩ : Config 4 1)
-        -[M]{1 + 1 + N + 1 + (N + 1) + 1}->
-      ⟨0, Tape.mk' (ListBlank.cons 𝟙 (Bl a ∅))
-          (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (N + 1) (tl r))))⟩ :=
-    (((((Machine.Multistep.single ha).trans (Machine.Multistep.single hb)).trans hc).trans
-      (Machine.Multistep.single hd)).trans he).trans (Machine.Multistep.single hf)
+  set N := 2 * a + r + 2
+  have chain :=
+    (((((Machine.Multistep.single (step_right_mk' gA0 (Bl a ∅) (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))))).trans
+      (Machine.Multistep.single (step_right_mk' gB1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))))).trans
+      (right_run gE1 N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))).trans
+      (Machine.Multistep.single (step_right_mk' gE0 (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))) (ListBlank.cons 𝟙 (tl r))))).trans
+      (left_run gA1 (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (tl r))).trans
+      (Machine.Multistep.single (step_left_mk' (l₀ := 𝟘) gA1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl (N + 1) (tl r))))
   have hsrc : F a (r + 1) = (⟨0, Tape.mk' (Bl a ∅)
       (ListBlank.cons 𝟘 (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))))⟩ : Config 4 1) := by
     unfold F; rw [show 2 * a + (r + 1) + 2 = N + 1 by omega]; rfl
@@ -836,57 +641,48 @@ lemma subbounce (a r : ℕ) : F a (r + 1) -[M]->+ F (a + 1) r := by
       (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (N + 1) (tl r))))⟩ : Config 4 1) := by
     unfold F; rw [show 2 * (a + 1) + r + 2 = N + 2 by omega]; rfl
   rw [hsrc, htgt]
-  exact Machine.Progress.from_multistep' (by omega) chain
+  exact Machine.Progress.from_multistep' (Nat.succ_pos _) chain
 
 /-- The finish: `F a 0` reaches `F 0 (a+1)`. -/
 lemma finish (a : ℕ) : F a 0 -[M]->+ F 0 (a + 1) := by
-  have ha := step_right_mk' gA0 (Bl a ∅) (Bl (2 * a + 2) (∅ : ListBlank (Symbol 1)))
-  have hb := step_right_mk' gB1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl (2 * a + 1) (∅ : ListBlank (Symbol 1)))
-  have hc := right_run gE1 (2 * a + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (∅ : ListBlank (Symbol 1))
-  have hd := step_right_blank gE0d (Bl (2 * a + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))))
-  have he := step_right_blank gA0d
-      (ListBlank.cons 𝟙 (Bl (2 * a + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))))
   have hf := step_left_blank (l₀ := 𝟙) gB0d
       (ListBlank.cons 𝟙 (Bl (2 * a + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))))
   rw [cons_zero_empty] at hf
-  have hg := zigzag gC1 gD1 (a + 1) 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)) (∅ : ListBlank (Symbol 1))
-  have hh := step_left_mk' (l₀ := 𝟙) gD0 (Bl a ∅) (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 (a + 1) ∅))
-  have hi := left_run gA1 a (∅ : ListBlank (Symbol 1)) (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 (a + 1) ∅)))
-  have hj := step_left_edge gA1 (Bl a (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 (a + 1) ∅))))
-  have chain := ((((((((Machine.Multistep.single ha).trans
-      (Machine.Multistep.single hb)).trans hc).trans (Machine.Multistep.single hd)).trans
-      (Machine.Multistep.single he)).trans (Machine.Multistep.single hf)).trans hg).trans
-      (Machine.Multistep.single hh)).trans hi |>.trans (Machine.Multistep.single hj)
+  have chain := ((((((((Machine.Multistep.single
+      (step_right_mk' gA0 (Bl a ∅) (Bl (2 * a + 2) (∅ : ListBlank (Symbol 1))))).trans
+      (Machine.Multistep.single (step_right_mk' gB1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl (2 * a + 1) (∅ : ListBlank (Symbol 1)))))).trans
+      (right_run gE1 (2 * a + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (∅ : ListBlank (Symbol 1)))).trans
+      (Machine.Multistep.single (step_right_blank gE0d (Bl (2 * a + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))))))).trans
+      (Machine.Multistep.single (step_right_blank gA0d (ListBlank.cons 𝟙 (Bl (2 * a + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))))))).trans
+      (Machine.Multistep.single hf)).trans
+      (zigzag gC1 gD1 (a + 1) 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)) (∅ : ListBlank (Symbol 1)))).trans
+      (Machine.Multistep.single (step_left_mk' (l₀ := 𝟙) gD0 (Bl a ∅) (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 (a + 1) ∅))))).trans
+      (left_run gA1 a (∅ : ListBlank (Symbol 1)) (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 (a + 1) ∅)))) |>.trans
+      (Machine.Multistep.single (step_left_edge gA1 (Bl a (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 (a + 1) ∅))))))
   have htgt : (⟨0, Tape.mk' (∅ : ListBlank (Symbol 1))
       (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (zigzagAcc 𝟙 0 (a + 1) ∅))))))⟩
       : Config 4 1) = F 0 (a + 1) := by
-    unfold F; rw [show 2 * 0 + (a + 1) + 2 = a + 3 by omega, ztl (a + 1), Bl_cons, Bl_cons]; rfl
+    unfold F; rw [Nat.mul_zero, Nat.zero_add, ztl (a + 1), Bl_cons, Bl_cons]; rfl
   rw [← htgt]
-  exact Machine.Progress.from_multistep' (by omega) chain
+  exact Machine.Progress.from_multistep' (Nat.succ_pos _) chain
 
-/-- The initial configuration reaches `F 0 0`. Four explicit steps. -/
+/-- The initial configuration reaches `F 0 0`. -/
 lemma enters : init -[M]->* F 0 0 := by
-  have s0 := step_right_blank gA0d (∅ : ListBlank (Symbol 1))
-  have s1 := step_left_blank (l₀ := 𝟙) gB0d (∅ : ListBlank (Symbol 1))
-  have s2 := step_left_edge gC1 (ListBlank.cons 𝟘 ∅)
-  have s3 := step_left_edge gD0 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 ∅))
-  have chain := (((Machine.Multistep.single s0).trans (Machine.Multistep.single s1)).trans
-      (Machine.Multistep.single s2)) |>.trans (Machine.Multistep.single s3)
+  change (⟨0, Tape.mk' ∅ ∅⟩ : Config 4 1) -[M]->* F 0 0
   have htgt : F 0 0 = (⟨0, Tape.mk' (∅ : ListBlank (Symbol 1))
       (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 ∅))))⟩ : Config 4 1) := by
     unfold F; simp only [tl, cons_zero_empty]; rfl
   rw [htgt]
-  exact Machine.Multistep.to_evstep chain
+  evsteps step_right_blank gA0d _, step_left_blank (l₀ := 𝟙) gB0d _,
+    step_left_edge gC1 _, step_left_edge gD0 _
 
-theorem nonHalting : ¬ M.halts init := by
-  have cs : ClosedSet M (fun C => ∃ a r, C = F a r) init := by
-    refine ⟨?_, ?_⟩
-    · rintro ⟨C, a, r, rfl⟩
-      cases r with
-      | zero => exact ⟨⟨F 0 (a + 1), 0, a + 1, rfl⟩, finish a⟩
-      | succ r => exact ⟨⟨F (a + 1) r, a + 1, r, rfl⟩, subbounce a r⟩
-    · exact ⟨⟨F 0 0, 0, 0, rfl⟩, enters⟩
-  exact cs.nonHalting
+theorem nonHalting : ¬ M.halts init :=
+  ClosedSet.nonHalting (p := fun C => ∃ a r, C = F a r) ⟨fun ⟨_, a, r, hr⟩ => by
+    subst hr
+    cases r with
+    | zero => exact ⟨⟨F 0 (a + 1), 0, a + 1, rfl⟩, finish a⟩
+    | succ r => exact ⟨⟨F (a + 1) r, a + 1, r, rfl⟩, subbounce a r⟩,
+    ⟨F 0 0, 0, 0, rfl⟩, enters⟩
 
 end SM4
 
@@ -896,12 +692,7 @@ def sporadicMachine5 : Machine 4 1 := mach["1RB1RD_1LC0RC_1RA1LD_0RE0LB_---1RC"]
 theorem sporadicMachine5_nonHalting
     (backend : Deciders.Skelet.Skelet1.ProofBackend) :
     ¬ sporadicMachine5.halts init := by
-  have hM : sporadicMachine5 = Deciders.Skelet.Skelet1.M := by
-    apply Machine.ext
-    intro lab sym
-    decide +revert
-  rw [hM]
-  simpa only [init] using backend.nonhalt
+  simpa only [sporadicMachine5, init] using backend.nonhalt
 
 def sporadicMachine6 : Machine 4 1 := Deciders.Skelet.Skelet10.M
 theorem sporadicMachine6_nonHalting : ¬ sporadicMachine6.halts init :=
@@ -1138,17 +929,8 @@ def toNF (M : Machine l s) : Machine l s :=
 
 /-- Consing the blank symbol onto the blank tape yields the blank tape. -/
 lemma ListBlank_cons_default {Γ : Type} [Inhabited Γ] :
-    Turing.ListBlank.cons (default : Γ) default = default := by
-  have hnth : ∀ (i : ℕ), (default : Turing.ListBlank Γ).nth i = default := by
-    intro i
-    induction i with
-    | zero => rfl
-    | succ n ih => rw [Turing.ListBlank.nth_succ]; exact ih
-  apply Turing.ListBlank.ext
-  intro i
-  cases i with
-  | zero => rfl
-  | succ n => rw [Turing.ListBlank.nth_succ, Turing.ListBlank.tail_cons, hnth, hnth]
+    Turing.ListBlank.cons (default : Γ) default = default :=
+  Turing.ListBlank.cons_default_empty
 
 /-- Writing the blank symbol on the blank tape and moving keeps the blank tape. -/
 lemma write_default_move_default {Γ : Type} [Inhabited Γ] (d : Turing.Dir) :
@@ -1163,78 +945,72 @@ lemma write_default_move_default {Γ : Type} [Inhabited Γ] (d : Turing.Dir) :
 
 /-
 Swapping the start state with the target of a *blank-writing* first move
-preserves halting from `init`.  This is the "triviality of a blank-writing first
-step": from `init` the machine takes one step that writes a blank and moves,
-landing in `⟨tgt, default⟩` (the tape is still blank), which is exactly the
-`perm`-image of `init`.
+preserves halting from `init`.
 -/
 lemma writeNonzeroFirst_swap_equiv {M : Machine l s} {d : Turing.Dir} {tgt : Label l}
     (h : M.get default default = .next default d tgt) :
     ((M, init) : Machine l s × Config l s) =H (M.perm default tgt, init) := by
-      refine' ( Machine.equi_halts.trans _ _ );
-      exact ⟨ M, ⟨ tgt, default ⟩ ⟩;
-      · -- Since the first move of M writes a blank and moves, landing in `⟨tgt, default⟩`, the single step from `init` to `⟨tgt, default⟩` is valid.
-        have h_single_step : (init -[M]-> ⟨tgt, default⟩) :=
-          Machine.step.some' h rfl (write_default_move_default d).symm
-        exact Machine.equi_halts.mono ( Machine.Multistep.single h_single_step );
-      · have hpe := Machine.perm.equiv (M := M) (q := default) (q' := tgt) (C := tgt) (T := default)
-        simp only [Machine.swap.right] at hpe
-        exact hpe
+  refine Machine.equi_halts.trans (B := ⟨M, ⟨tgt, default⟩⟩)
+    (Machine.equi_halts.mono (Machine.Multistep.single
+      (Machine.step.some' h rfl (write_default_move_default d).symm))) ?_
+  have hpe := Machine.perm.equiv (M := M) (q := default) (q' := tgt) (C := tgt) (T := default)
+  simp only [Machine.swap.right] at hpe
+  exact hpe
 
-/-
-`writeNonzeroFirst` preserves halting from `init`.
--/
-lemma writeNonzeroFirst_equiv (T : ℕ) (M : Machine l s) :
-    ((M, init) : Machine l s × Config l s) =H (writeNonzeroFirst T M, init) := by
-      induction' T with T ih generalizing M <;> simp +decide [ writeNonzeroFirst ];
-      · exact Machine.equi_halts.refl;
-      · cases h : M.get 0 0 <;> simp +decide;
-        · exact Machine.equi_halts.refl;
-        · split_ifs with hcond
-          · obtain ⟨hsym, -⟩ := hcond
-            rw [hsym] at h
-            exact (writeNonzeroFirst_swap_equiv h).trans (ih _)
+/-- `writeNonzeroFirst` preserves halting from `init`. -/
+lemma writeNonzeroFirst_equiv : ∀ (T : ℕ) (M : Machine l s),
+    ((M, init) : Machine l s × Config l s) =H (writeNonzeroFirst T M, init)
+  | 0, _ => Machine.equi_halts.refl
+  | T + 1, M => by
+      simp only [writeNonzeroFirst]
+      cases h : M.get default default with
+      | halt => exact Machine.equi_halts.refl
+      | next sym dir tgt =>
+          dsimp only
+          split_ifs with hcond
+          · rw [hcond.1] at h
+            exact (writeNonzeroFirst_swap_equiv h).trans (writeNonzeroFirst_equiv T _)
           · exact Machine.equi_halts.refl
 
-/-
-`tnfRelabel` preserves halting from `init` (each renaming step is a state
-swap of two non-start states, hence an `nz_equi`).
--/
-lemma tnfRelabel_equiv (T : ℕ) (M : Machine l s) (cur : Label l) (C : Config l s) :
-    ((M, init) : Machine l s × Config l s) =H (tnfRelabel T M cur C, init) := by
-      induction' T with T ih generalizing M cur C <;> simp_all +decide [ tnfRelabel ];
-      · exact Machine.equi_halts.refl;
-      · cases h : M.step C <;> simp_all +decide [ Machine.equi_halts.refl ];
-        split_ifs;
-        · convert ih M _ _ using 1;
-        · unfold stSuc at *;
-          split_ifs at * <;> simp_all +decide [ Fin.ext_iff ];
-          · convert Machine.equi_halts.trans ( Machine.perm.nz_equi _ _ ) ( ih _ _ _ ) using 1 <;>
-            first
-              | rfl
-              | exact ne_of_gt ( Nat.succ_pos _ )
-              | exact ne_of_gt ( lt_of_le_of_lt ( Nat.zero_le _ ) ‹_› )
-          · grind;
-        · exact ih _ _ _
-/-
-`revNF` preserves halting from `init` (identity or a tape reversal).
--/
+/-- `tnfRelabel` preserves halting from `init` (each renaming step is a state
+swap of two non-start states, hence an `nz_equi`). -/
+lemma tnfRelabel_equiv : ∀ (T : ℕ) (M : Machine l s) (cur : Label l) (C : Config l s),
+    ((M, init) : Machine l s × Config l s) =H (tnfRelabel T M cur C, init)
+  | 0, _, _, _ => Machine.equi_halts.refl
+  | T + 1, M, cur, C => by
+      simp only [tnfRelabel]
+      cases h : M.step C with
+      | none => exact Machine.equi_halts.refl
+      | some C0 =>
+          dsimp only
+          split_ifs with hlt heq
+          · exact tnfRelabel_equiv T M _ C0
+          · have hnxt_ne : stSuc cur ≠ default := by
+              unfold stSuc
+              split_ifs with hle
+              · exact Fin.ne_of_val_ne (Nat.succ_ne_zero _)
+              · exact Fin.ne_of_val_ne (by omega)
+            have hC0_ne : C0.state ≠ default :=
+              Fin.ne_of_val_ne (Nat.ne_of_gt (Nat.lt_of_le_of_lt (Nat.zero_le _) hlt))
+            exact (Machine.perm.nz_equi hnxt_ne hC0_ne).trans (tnfRelabel_equiv T _ _ _)
+          · exact tnfRelabel_equiv T M cur C0
+
+/-- `revNF` preserves halting from `init` (identity or a tape reversal). -/
 lemma revNF_equiv (M : Machine l s) :
     ((M, init) : Machine l s × Config l s) =H (revNF M, init) := by
-      unfold revNF; cases h : M.get default default <;> simp_all +decide ;
-      · exact Machine.equi_halts.refl;
-      · cases ‹Turing.Dir› <;> simp +decide [ * ];
-        · exact Machine.symm.equiv
-        · rfl
+  unfold revNF
+  cases M.get default default with
+  | halt => exact Machine.equi_halts.refl
+  | next _ dir _ =>
+      cases dir
+      · exact Machine.symm.equiv
+      · exact Machine.equi_halts.refl
 
 /-- `toNF` preserves halting from `init`. -/
 lemma toNF_equiv (M : Machine l s) :
-    ((M, init) : Machine l s × Config l s) =H (toNF M, init) := by
-  unfold toNF
-  refine Machine.equi_halts.trans (writeNonzeroFirst_equiv 100 M) ?_
-  refine Machine.equi_halts.trans
-    (tnfRelabel_equiv 110 (writeNonzeroFirst 100 M) default init) ?_
-  exact revNF_equiv _
+    ((M, init) : Machine l s × Config l s) =H (toNF M, init) :=
+  ((writeNonzeroFirst_equiv 100 M).trans
+    (tnfRelabel_equiv 110 (writeNonzeroFirst 100 M) default init)).trans (revNF_equiv _)
 
 /-- `toNF` preserves non-halting. -/
 theorem toNF_nonHalting {M : Machine l s} (h : ¬ (toNF M).halts init) : ¬ M.halts init :=

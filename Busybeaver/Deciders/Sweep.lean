@@ -32,19 +32,15 @@ variable {l s : ℕ} {M : Machine l s}
 lemma step_right_mk' {q q' : Label l} {a b : Symbol s}
     (h : M.get q a = .next b .right q') (L R : ListBlank (Symbol s)) :
     (⟨q, Tape.mk' L (ListBlank.cons a R)⟩ : Config l s) -[M]->
-      ⟨q', Tape.mk' (ListBlank.cons b L) R⟩ := by
-  refine Machine.step.some' h ?_ ?_
-  · simp
-  · simp [Tape.write_mk', Tape.move_right_mk']
+      ⟨q', Tape.mk' (ListBlank.cons b L) R⟩ :=
+  Machine.step.some' h (by simp) (by simp [Tape.write_mk', Tape.move_right_mk'])
 
 /-- One leftward step in `mk'` form. -/
 lemma step_left_mk' {q q' : Label l} {a b l₀ : Symbol s}
     (h : M.get q a = .next b .left q') (L R : ListBlank (Symbol s)) :
     (⟨q, Tape.mk' (ListBlank.cons l₀ L) (ListBlank.cons a R)⟩ : Config l s) -[M]->
-      ⟨q', Tape.mk' L (ListBlank.cons l₀ (ListBlank.cons b R))⟩ := by
-  refine Machine.step.some' h ?_ ?_
-  · simp
-  · simp [Tape.write_mk', Tape.move_left_mk']
+      ⟨q', Tape.mk' L (ListBlank.cons l₀ (ListBlank.cons b R))⟩ :=
+  Machine.step.some' h (by simp) (by simp [Tape.write_mk', Tape.move_left_mk'])
 
 /-- One rightward step reading the blank cell at the right edge (`mk' L ∅`). -/
 lemma step_right_blank {q q' : Label l} {b : Symbol s}
@@ -57,19 +53,16 @@ lemma step_right_blank {q q' : Label l} {b : Symbol s}
 lemma step_left_blank {q q' : Label l} {b l₀ : Symbol s}
     (h : M.get q default = .next b .left q') (L : ListBlank (Symbol s)) :
     (⟨q, Tape.mk' (ListBlank.cons l₀ L) (∅ : ListBlank (Symbol s))⟩ : Config l s) -[M]->
-      ⟨q', Tape.mk' L (ListBlank.cons l₀ (ListBlank.cons b ∅))⟩ := by
-  refine Machine.step.some' h rfl ?_
-  simp [Tape.write_mk', Tape.move_left_mk']
+      ⟨q', Tape.mk' L (ListBlank.cons l₀ (ListBlank.cons b ∅))⟩ :=
+  Machine.step.some' h rfl (by simp [Tape.write_mk', Tape.move_left_mk'])
 
 /-- One leftward step at the left edge (`mk' ∅ (cons a R)`): moving onto a fresh
 blank cell, leaving the just-written `b` to the right. -/
 lemma step_left_edge {q q' : Label l} {a b : Symbol s}
     (h : M.get q a = .next b .left q') (R : ListBlank (Symbol s)) :
     (⟨q, Tape.mk' (∅ : ListBlank (Symbol s)) (ListBlank.cons a R)⟩ : Config l s) -[M]->
-      ⟨q', Tape.mk' ∅ (ListBlank.cons default (ListBlank.cons b R))⟩ := by
-  refine Machine.step.some' h ?_ ?_
-  · simp
-  · simp [Tape.write_mk', Tape.move_left_mk']
+      ⟨q', Tape.mk' ∅ (ListBlank.cons default (ListBlank.cons b R))⟩ :=
+  Machine.step.some' h (by simp) (by simp [Tape.write_mk', Tape.move_left_mk'])
 
 /-- Pushing one symbol from a `replicate` block to the front of an appended `ListBlank`. -/
 lemma replicate_succ_append {Γ} [Inhabited Γ] (a : Γ) (n : ℕ) (L : ListBlank Γ) :
@@ -140,13 +133,10 @@ lemma zigzag_pairs {q1 q2 : Label l} {a b c : Symbol s}
           = ListBlank.cons a (ListBlank.cons a (List.replicate (2 * t) a ++ L)) := by
         simp only [Nat.mul_succ, List.replicate_succ, ListBlank.append_cons]
       rw [hblk]
-      have e1 := step_left_mk' (l₀ := a) h1 (ListBlank.cons a (List.replicate (2 * t) a ++ L)) R
-      have e2 := step_left_mk' (l₀ := a) h2 (List.replicate (2 * t) a ++ L) (ListBlank.cons b R)
       have ih := zigzag_pairs h1 h2 t L (ListBlank.cons c (ListBlank.cons b R))
       rw [zigzagAcc_cons] at ih
-      have hcount : 2 * (t + 1) = 2 * t + 1 + 1 := by omega
-      rw [hcount]
-      exact Machine.Multistep.succ e1 (Machine.Multistep.succ e2 ih)
+      exact Machine.Multistep.succ (step_left_mk' (l₀ := a) h1 _ R)
+        (Machine.Multistep.succ (step_left_mk' (l₀ := a) h2 _ _) ih)
 
 /-- A two-state alternating leftward sweep across an odd block `a^(2t+1)`,
 bounded on the left by a separator `sep ≠ a`. The head starts reading the first
@@ -158,10 +148,8 @@ lemma zigzag {q1 q2 : Label l} {a b c : Symbol s}
     (t : ℕ) (sep : Symbol s) (L R : ListBlank (Symbol s)) :
     (⟨q1, Tape.mk' (List.replicate (2 * t) a ++ ListBlank.cons sep L) (ListBlank.cons a R)⟩
       : Config l s) -[M]{2 * t + 1}->
-    ⟨q2, Tape.mk' L (ListBlank.cons sep (ListBlank.cons b (zigzagAcc b c t R)))⟩ := by
-  have hpairs := zigzag_pairs h1 h2 t (ListBlank.cons sep L) R
-  have hlast := step_left_mk' (l₀ := sep) h1 L (zigzagAcc b c t R)
-  exact hpairs.tail hlast
+    ⟨q2, Tape.mk' L (ListBlank.cons sep (ListBlank.cons b (zigzagAcc b c t R)))⟩ :=
+  (zigzag_pairs h1 h2 t (ListBlank.cons sep L) R).tail (step_left_mk' (l₀ := sep) h1 L _)
 
 /-- The `t` complete pairs of a two-state alternating *rightward* sweep. States
 `q1` and `q2` both read `a` and move right; `q1` writes `b → q2`, `q2` writes
@@ -182,12 +170,9 @@ lemma zigzag_pairs_right {q1 q2 : Label l} {a b c : Symbol s}
           = ListBlank.cons a (ListBlank.cons a (List.replicate (2 * t) a ++ R)) := by
         simp only [Nat.mul_succ, List.replicate_succ, ListBlank.append_cons]
       rw [hblk]
-      have e1 := step_right_mk' h1 L (ListBlank.cons a (List.replicate (2 * t) a ++ R))
-      have e2 := step_right_mk' h2 (ListBlank.cons b L) (List.replicate (2 * t) a ++ R)
       have ih := zigzag_pairs_right h1 h2 t (ListBlank.cons c (ListBlank.cons b L)) R
       rw [zigzagAcc_cons] at ih
-      have hcount : 2 * (t + 1) = 2 * t + 1 + 1 := by omega
-      rw [hcount]
-      exact Machine.Multistep.succ e1 (Machine.Multistep.succ e2 ih)
+      exact Machine.Multistep.succ (step_right_mk' h1 L _)
+        (Machine.Multistep.succ (step_right_mk' h2 _ _) ih)
 
 end TM.Table

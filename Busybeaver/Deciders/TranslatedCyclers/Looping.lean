@@ -46,91 +46,42 @@ private lemma transcript_end_state_eq_cons
       ∀ {u : Tick BM} {X Y X' Y' : TickingConfig BM},
         (X t-[m:u]->' Y) → (X' t-[m:u]->' Y') → Y.state = Y'.state := by
     intro u X Y X' Y' hXY hX'Y'
-    have htX : u = (X.state, X.tape.head) := by
-      unfold TReach.TStep stepTick at hXY
-      cases hs : TM.Model.step m X with
-      | mk dn outcome =>
-          cases outcome <;> simp [hs] at hXY
-          simpa using hXY.2.symm
-    have htX' : u = (X'.state, X'.tape.head) := by
-      unfold TReach.TStep stepTick at hX'Y'
-      cases hs : TM.Model.step m X' with
-      | mk dn outcome =>
-          cases outcome <;> simp [hs] at hX'Y'
-          simpa using hX'Y'.2.symm
-    have hpair : (X.state, X.tape.head) = (X'.state, X'.tape.head) := by
-      rw [← htX, htX']
-    have hState : X.state = X'.state := by
-      exact congrArg Prod.fst hpair
-    have hHead : X.tape.head = X'.tape.head := by
-      exact congrArg Prod.snd hpair
-    have hstmt : TM.Model.stmt m X = TM.Model.stmt m X' := by
-      exact TM.Model.stmt_eq_of_state_head_eq m X X' hState hHead
-    have hStep : X -[m]->' Y := TReach.single_step hXY
-    have hStep' : X' -[m]->' Y' := TReach.single_step hX'Y'
+    have hpair : (X.state, X.tape.head) = (X'.state, X'.tape.head) :=
+      (tstep_tick_eq hXY).symm.trans (tstep_tick_eq hX'Y')
+    have hstmt := TM.Model.stmt_eq_of_state_head_eq m X X'
+      (congrArg Prod.fst hpair) (congrArg Prod.snd hpair)
+    have hStep := TReach.single_step hXY
+    have hStep' := TReach.single_step hX'Y'
     unfold TM.Model.Step at hStep hStep'
     rw [TM.Model.step_stmt m X] at hStep
-    rw [TM.Model.step_stmt m X'] at hStep'
-    rw [← hstmt] at hStep'
+    rw [TM.Model.step_stmt m X', ← hstmt] at hStep'
     cases hstmtX : TM.Model.stmt m X with
     | mk dn stmt =>
         cases stmt with
-        | halt =>
-            simp [hstmtX] at hStep
-        | next sym dir state =>
-            simp [hstmtX] at hStep hStep'
-            cases hStep
-            cases hStep'
-            rfl
-  have aux :
-      ∀ {M : List (Tick BM)} {X Y X' Y' : TickingConfig BM},
-        TReach.MultiTStep m M X Y →
-        TReach.MultiTStep m M X' Y' →
-        M ≠ [] →
-        Y.state = Y'.state := by
-    intro M
-    induction M with
-    | nil =>
-        intro X Y X' Y' hXY hX'Y' hne
-        cases (hne rfl)
-    | cons t₀ M IH =>
-        intro X Y X' Y' hXY hX'Y' _hneq
-        cases M with
-        | nil =>
-            cases hXY with
-            | step X Z Y t₀ L₀ hXZ hZY =>
-                cases hZY
-                cases hX'Y' with
-                | step X' Z' Y' t₀ L₀' hX'Z' hZ'Y' =>
-                    cases hZ'Y'
-                    exact hstep_state_eq hXZ hX'Z'
-        | cons t₁ M' =>
-            cases hXY with
-            | step X Z Y t₀ L₀ hXZ hZY =>
-                cases hX'Y' with
-                | step X' Z' Y' t₀ L₀' hX'Z' hZ'Y' =>
-                    exact IH hZY hZ'Y' (by simp)
-  exact aux h h' (by simp)
+        | halt => simp [hstmtX] at hStep
+        | next sym dir state => simp [hstmtX] at hStep hStep'; cases hStep; cases hStep'; rfl
+  induction L generalizing A A' t with
+  | nil =>
+      cases h with | step _ _ _ _ _ hXZ hZY =>
+      cases hZY
+      cases h' with | step _ _ _ _ _ hX'Z' hZ'Y' =>
+      cases hZ'Y'
+      exact hstep_state_eq hXZ hX'Z'
+  | cons t₁ L IH =>
+      cases h with | step _ _ _ _ _ _ hZY =>
+      cases h' with | step _ _ _ _ _ _ hZ'Y' =>
+      exact IH hZY hZ'Y'
 
 /-- The statement of a continuing tick is a `next` (it does not halt). -/
 private lemma tstep_stmtOfTick_next {m : TickingMachine BM} {A B : TickingConfig BM} {t : Tick BM}
     (h : A t-[m:t]->' B) :
     ∃ dn sym dir st, stmtOfTick m t = (dn, GStmt.next sym dir st) := by
-  have ht : t = (A.state, A.tape.head) := by
-    unfold TReach.TStep stepTick at h
-    cases hs : TM.Model.step m A with
-    | mk dn outcome =>
-        cases outcome <;> simp [hs] at h
-        simpa using h.2.symm
-  have hstep : A -[m]->' B := TReach.single_step h
+  obtain rfl := tstep_tick_eq h
+  have hstep := TReach.single_step h
   unfold TM.Model.Step at hstep
   rw [TM.Model.step_stmt m A] at hstep
-  have hconfig : stmtOfTick m t = TM.Model.stmt m A := by
-    rw [ht]
-    unfold stmtOfTick
-    apply TM.Model.stmt_eq_of_state_head_eq m
-    · simp [configOfTick]
-    · rfl
+  have hconfig : stmtOfTick m (A.state, A.tape.head) = TM.Model.stmt m A :=
+    TM.Model.stmt_eq_of_state_head_eq m _ _ rfl rfl
   rw [hconfig]
   cases hstmt : TM.Model.stmt m A with
   | mk dn stmt =>

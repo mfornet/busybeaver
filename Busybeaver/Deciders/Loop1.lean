@@ -101,9 +101,9 @@ lemma write_move_nth (T : Turing.Tape (Symbol s)) (sym : Symbol s) (dir : Turing
     ((T.write sym).move dir).nth k =
       if k + dirDelta dir = 0 then sym else T.nth (k + dirDelta dir) := by
   have hd : ((T.write sym).move dir).nth k = (T.write sym).nth (k + dirDelta dir) := by
-    cases dir with
-    | right => rw [Turing.Tape.move_right_nth]; congr 1
-    | left => rw [Turing.Tape.move_left_nth]; congr 1
+    cases dir
+    · exact Turing.Tape.move_left_nth _ _
+    · exact Turing.Tape.move_right_nth _ _
   rw [hd]
   by_cases hk : k + dirDelta dir = 0
   · rw [ite_eq_left hk, hk, Turing.Tape.write_nth_zero]
@@ -117,11 +117,10 @@ lemma step?_eq_some {M : Machine l s} {h h' : HistoryEntry l s} (hstep : step? M
       h'.pos = h.pos + dirDelta dir := by
   unfold step? at hstep
   cases hget : M.get h.cfg.state h.cfg.tape.head with
-  | halt => rw [hget] at hstep; simp at hstep
+  | halt => rw [hget] at hstep; cases hstep
   | next sym dir st =>
       rw [hget] at hstep
-      rw [Option.some.injEq] at hstep
-      subst hstep
+      cases hstep
       exact ⟨sym, dir, st, rfl, rfl, rfl, rfl⟩
 
 /-- The absolute step relation: stepping changes only the cell under the head,
@@ -131,23 +130,18 @@ lemma absSym_step {M : Machine l s} {h h' : HistoryEntry l s} (hstep : step? M h
       h'.cfg.state = st ∧ h'.pos = h.pos + dirDelta dir ∧
       ∀ x, absSym h' x = if x = h.pos then sym else absSym h x := by
   obtain ⟨sym, dir, st, hget, hst, htape, hpos⟩ := step?_eq_some hstep
-  refine ⟨sym, dir, st, hget, hst, hpos, ?_⟩
-  intro x
-  rw [absSym, htape, hpos, write_move_nth]
-  have hcancel : x - (h.pos + dirDelta dir) + dirDelta dir = x - h.pos := by omega
-  rw [hcancel]
+  refine ⟨sym, dir, st, hget, hst, hpos, fun x => ?_⟩
+  rw [absSym, htape, hpos, write_move_nth, sub_add_eq_sub_sub, sub_add_cancel]
   by_cases hx : x = h.pos
-  · subst hx; rw [ite_eq_left (by omega), ite_eq_left rfl]
-  · rw [ite_eq_right (by intro hc; apply hx; omega), ite_eq_right hx, absSym]
+  · subst hx; rw [sub_self, ite_eq_left rfl, ite_eq_left rfl]
+  · rw [ite_eq_right (sub_ne_zero.mpr hx), ite_eq_right hx, absSym]
 
 /-- A successful `step?` is a genuine machine step on the underlying configurations. -/
 lemma step?_step {M : Machine l s} {h h' : HistoryEntry l s} (hstep : step? M h = some h') :
     (h.cfg -[M]-> h'.cfg) := by
-  obtain ⟨sym, dir, st, hget, hst, htape, hpos⟩ := step?_eq_some hstep
+  obtain ⟨sym, dir, st, hget, hst, htape, _⟩ := step?_eq_some hstep
   show M.step h.cfg = some h'.cfg
-  have hms : M.step h.cfg = some ⟨st, (h.cfg.tape.write sym).move dir⟩ := by
-    simp only [Machine.step, hget]
-  rw [hms, ← hst, ← htape]
+  simp only [Machine.step, hget, ← hst, ← htape]
 
 /-- **Replay engine.** Any configuration with the *same control state and head symbol* as `h`
 takes the *same* transition `h` does (same written symbol, move direction, next state, and head
@@ -160,9 +154,7 @@ lemma step?_replay {M : Machine l s} {h g h' : HistoryEntry l s}
       step? M g = some { cfg := { state := st, tape := (g.cfg.tape.write sym).move dir },
                          pos := g.pos + dirDelta dir } := by
   obtain ⟨sym, dir, st, hget, _, _, _⟩ := step?_eq_some hstep
-  refine ⟨sym, dir, st, hget, ?_⟩
-  unfold step?
-  rw [hstate, hhead, hget]
+  exact ⟨sym, dir, st, hget, by unfold step?; rw [hstate, hhead, hget]⟩
 
 /-! ### Translated-cycler certificate
 
@@ -202,37 +194,31 @@ theorem LoopCert.window_replay {M : Machine l s} (c : LoopCert M) {j : ℕ} (hj 
       M.get (c.f (j + c.p)).cfg.state (c.f (j + c.p)).cfg.tape.head = .next sym dir st ∧
       (c.f (j + 1)).pos = (c.f j).pos + dirDelta dir ∧
       (c.f (j + c.p + 1)).pos = (c.f (j + c.p)).pos + dirDelta dir := by
-  obtain ⟨hst, hhd⟩ := c.matchSH j (le_of_lt hj)
-  obtain ⟨sym, dir, st, hget, _, _, hpos⟩ := step?_eq_some (c.traj j (by omega))
-  obtain ⟨sym', dir', st', hget', _, _, hpos'⟩ := step?_eq_some (c.traj (j + c.p) (by omega))
+  obtain ⟨hst, hhd⟩ := c.matchSH j (Nat.le_of_lt hj)
+  have hj2 : j < 2 * c.p := by rw [Nat.two_mul]; exact Nat.lt_add_right c.p hj
+  have hjp2 : j + c.p < 2 * c.p := by rw [Nat.two_mul]; exact Nat.add_lt_add_right hj c.p
+  obtain ⟨sym, dir, st, hget, _, _, hpos⟩ := step?_eq_some (c.traj j hj2)
+  obtain ⟨sym', dir', st', hget', _, _, hpos'⟩ := step?_eq_some (c.traj (j + c.p) hjp2)
   have key : (Stmt.next sym dir st : Stmt l s) = .next sym' dir' st' := by
     rw [← hget, ← hget', hst, hhd]
-  rw [Stmt.next.injEq] at key
-  obtain ⟨rfl, rfl, rfl⟩ := key
+  cases key
   exact ⟨sym, dir, st, hget, hget', hpos, hpos'⟩
 
 /-- **Constant window shift.** The head displacement between aligned positions of the two windows
 is the same constant `d` everywhere (telescoping `window_replay`).  In particular the two ways of
 reading off the net shift agree: `(f p).pos - (f 0).pos = (f (2p)).pos - (f p).pos`. -/
 theorem LoopCert.pos_window_const {M : Machine l s} (c : LoopCert M) :
-    ∀ j, j ≤ c.p → (c.f (j + c.p)).pos - (c.f j).pos = (c.f c.p).pos - (c.f 0).pos := by
-  intro j
-  induction j with
-  | zero => intro _; simp
-  | succ j ih =>
-      intro hj
-      obtain ⟨sym, dir, st, _, _, hp1, hp2⟩ := c.window_replay (j := j) (by omega)
-      have hih := ih (by omega)
-      rw [show j + 1 + c.p = j + c.p + 1 from by omega]
-      omega
+    ∀ j, j ≤ c.p → (c.f (j + c.p)).pos - (c.f j).pos = (c.f c.p).pos - (c.f 0).pos
+  | 0, _ => by rw [Nat.zero_add]
+  | j + 1, hj => by
+      obtain ⟨_, dir, _, _, _, hp1, hp2⟩ := c.window_replay (j := j) (Nat.lt_of_succ_le hj)
+      rw [Nat.succ_add, hp2, hp1, add_sub_add_right_eq_sub]
+      exact c.pos_window_const j (Nat.le_of_succ_le hj)
 
 /-- The net shift read off after the windows equals the net shift before them. -/
 theorem LoopCert.shift_eq {M : Machine l s} (c : LoopCert M) :
     LoopCert.shift c.f c.p = (c.f c.p).pos - (c.f 0).pos := by
-  have := c.pos_window_const c.p (le_refl _)
-  simp only [LoopCert.shift]
-  rw [show c.p + c.p = 2 * c.p from by omega] at this
-  omega
+  simpa [LoopCert.shift, Nat.two_mul] using c.pos_window_const c.p (Nat.le_refl _)
 
 /-! ### Shift-agreement invariant
 
@@ -262,59 +248,48 @@ transition (by determinism) and the resulting configs are again shifted by `d`. 
 lemma AgreeShift.step {M : Machine l s} {d : ℤ} {Reg : ℤ → Prop} {a a' b : HistoryEntry l s}
     (hag : AgreeShift d Reg b a) (hRa : Reg a.pos) (ha : step? M a = some a') :
     ∃ b', step? M b = some b' ∧ AgreeShift d Reg b' a' := by
+  have hhead : b.cfg.tape.head = a.cfg.tape.head := hag.head_eq hRa
   obtain ⟨hstate, hpos, hag3⟩ := hag
-  have hhead : b.cfg.tape.head = a.cfg.tape.head := AgreeShift.head_eq ⟨hstate, hpos, hag3⟩ hRa
   obtain ⟨symA, dirA, stA, hgetA, hstA, hposA, habsA⟩ := absSym_step ha
-  obtain ⟨symR, dirR, stR, _, hbstep⟩ := step?_replay ha hstate hhead
+  obtain ⟨_, _, _, _, hbstep⟩ := step?_replay ha hstate hhead
   refine ⟨_, hbstep, ?_⟩
   obtain ⟨symB, dirB, stB, hgetB, hstB, hposB, habsB⟩ := absSym_step hbstep
-  have hgetab : M.get b.cfg.state b.cfg.tape.head = M.get a.cfg.state a.cfg.tape.head := by
-    rw [hstate, hhead]
-  rw [hgetab, hgetA] at hgetB
-  simp only [Stmt.next.injEq] at hgetB
-  obtain ⟨hsym, hdir, hst⟩ := hgetB
-  refine ⟨by rw [hstB, hstA, hst], by rw [hposB, hposA, hpos, hdir]; omega, ?_⟩
-  intro x hx
+  rw [hstate, hhead, hgetA] at hgetB
+  cases hgetB
+  refine ⟨hstB.trans hstA.symm, by rw [hposB, hposA, hpos, add_right_comm], fun x hx => ?_⟩
   rw [habsB, habsA]
   by_cases hxa : x = a.pos
-  · have hb : x + d = b.pos := by rw [hpos, hxa]
-    rw [ite_eq_left hb, ite_eq_left hxa]; exact hsym.symm
-  · have hne : x + d ≠ b.pos := by rw [hpos]; intro h; exact hxa (by omega)
-    rw [ite_eq_right hne, ite_eq_right hxa]
+  · rw [ite_eq_left (by rw [hpos, hxa]), ite_eq_left hxa]
+  · rw [ite_eq_right (fun h => hxa (add_right_cancel (h.trans hpos))), ite_eq_right hxa]
     exact hag3 x hx
 
 /-- Cells right of the head are blank when the right side of the tape is the default `ListBlank`. -/
 lemma absSym_of_right_blank {h : HistoryEntry l s} (hR : h.cfg.tape.right = default) :
     ∀ x, h.pos < x → absSym h x = (default : Symbol s) := by
   intro x hx
-  obtain ⟨n, hn⟩ : ∃ n : ℕ, x - h.pos = ((n + 1 : ℕ) : ℤ) := ⟨(x - h.pos - 1).toNat, by omega⟩
-  have hstep : absSym h x = h.cfg.tape.right.nth n := by rw [absSym, hn]; rfl
-  rw [hstep, hR, Turing.ListBlank.default_nth]
+  have hn : x - h.pos = (((x - h.pos - 1).toNat + 1 : ℕ) : ℤ) := by omega
+  show h.cfg.tape.nth (x - h.pos) = default
+  rw [hn]; change h.cfg.tape.right.nth _ = default; rw [hR, Turing.ListBlank.default_nth]
 
 /-- Cells left of the head are blank when the left side of the tape is the default `ListBlank`. -/
 lemma absSym_of_left_blank {h : HistoryEntry l s} (hL : h.cfg.tape.left = default) :
     ∀ x, x < h.pos → absSym h x = (default : Symbol s) := by
   intro x hx
-  obtain ⟨n, hn⟩ : ∃ n : ℕ, x - h.pos = -((n + 1 : ℕ) : ℤ) := ⟨(h.pos - x - 1).toNat, by omega⟩
-  have hstep : absSym h x = h.cfg.tape.left.nth n := by rw [absSym, hn]; rfl
-  rw [hstep, hL, Turing.ListBlank.default_nth]
+  have hn : x - h.pos = -(((h.pos - x - 1).toNat + 1 : ℕ) : ℤ) := by omega
+  show h.cfg.tape.nth (x - h.pos) = default
+  rw [hn]; change h.cfg.tape.left.nth _ = default; rw [hL, Turing.ListBlank.default_nth]
 
 /-- A cell never visited by a `step?`-run keeps its content. -/
 lemma absSym_const_of_unvisited {M : Machine l s} {e : ℕ → HistoryEntry l s} {x : ℤ} {a : ℕ} :
     ∀ k, (∀ i, i < k → step? M (e (a + i)) = some (e (a + i + 1))) →
       (∀ i, i < k → (e (a + i)).pos ≠ x) →
-      absSym (e (a + k)) x = absSym (e a) x := by
-  intro k
-  induction k with
-  | zero => intro _ _; rfl
-  | succ k ih =>
-      intro hrun hvis
-      obtain ⟨sym, dir, st, _, _, _, habs⟩ := absSym_step (hrun k (by omega))
-      have hne : (e (a + k)).pos ≠ x := hvis k (by omega)
-      have hkeep : absSym (e (a + k + 1)) x = absSym (e (a + k)) x := by
-        rw [habs x, ite_eq_right (fun h => hne h.symm)]
-      rw [show a + (k + 1) = a + k + 1 from by omega, hkeep]
-      exact ih (fun i hi => hrun i (by omega)) (fun i hi => hvis i (by omega))
+      absSym (e (a + k)) x = absSym (e a) x
+  | 0, _, _ => rfl
+  | k + 1, hrun, hvis => by
+      obtain ⟨_, _, _, _, _, _, habs⟩ := absSym_step (hrun k (Nat.lt_succ_self k))
+      rw [← Nat.add_assoc, habs x, ite_eq_right (Ne.symm (hvis k (Nat.lt_succ_self k)))]
+      exact absSym_const_of_unvisited k (fun i hi => hrun i (Nat.lt_succ_of_lt hi))
+        (fun i hi => hvis i (Nat.lt_succ_of_lt hi))
 
 /-! ### Discrete intermediate-value theorem for ±1 paths
 
@@ -324,51 +299,33 @@ in range lies strictly beyond every visited cell on one side. -/
 
 private lemma int_path_crosses {q : ℕ → ℤ} :
     ∀ n, (∀ i, i < n → q (i + 1) = q i + 1 ∨ q (i + 1) = q i - 1) →
-      ∀ z : ℤ, q 0 ≤ z → z ≤ q n → ∃ k, k ≤ n ∧ q k = z := by
-  intro n
-  induction n with
-  | zero => intro _ z h0 hn; exact ⟨0, le_refl _, le_antisymm h0 hn⟩
-  | succ n ih =>
-      intro hstep z h0 hn
+      ∀ z : ℤ, q 0 ≤ z → z ≤ q n → ∃ k, k ≤ n ∧ q k = z
+  | 0, _, z, h0, hn => ⟨0, Nat.le_refl _, le_antisymm h0 hn⟩
+  | n + 1, hstep, z, h0, hn => by
       by_cases hzn : z ≤ q n
-      · obtain ⟨k, hk, hqk⟩ := ih (fun i hi => hstep i (by omega)) z h0 hzn
-        exact ⟨k, by omega, hqk⟩
-      · rcases hstep n (by omega) with h | h
-        · exact ⟨n + 1, le_refl _, by omega⟩
-        · exact absurd hn (by omega)
-
-private lemma int_path_crosses_down {q : ℕ → ℤ} :
-    ∀ n, (∀ i, i < n → q (i + 1) = q i + 1 ∨ q (i + 1) = q i - 1) →
-      ∀ z : ℤ, z ≤ q 0 → q n ≤ z → ∃ k, k ≤ n ∧ q k = z := by
-  intro n
-  induction n with
-  | zero => intro _ z h0 hn; exact ⟨0, le_refl _, le_antisymm hn h0⟩
-  | succ n ih =>
-      intro hstep z h0 hn
-      by_cases hzn : q n ≤ z
-      · obtain ⟨k, hk, hqk⟩ := ih (fun i hi => hstep i (by omega)) z h0 hzn
-        exact ⟨k, by omega, hqk⟩
-      · rcases hstep n (by omega) with h | h
-        · exact absurd hn (by omega)
-        · exact ⟨n + 1, le_refl _, by omega⟩
+      · obtain ⟨k, hk, hqk⟩ := int_path_crosses n (fun i hi => hstep i (Nat.lt_succ_of_lt hi)) z h0 hzn
+        exact ⟨k, Nat.le_succ_of_le hk, hqk⟩
+      · rcases hstep n (Nat.lt_succ_self n) with h | h <;> exact ⟨n + 1, Nat.le_refl _, by omega⟩
 
 private lemma int_path_bracket {q : ℕ → ℤ} {K : ℕ}
     (hstep : ∀ i, i < K → q (i + 1) = q i + 1 ∨ q (i + 1) = q i - 1) :
     ∀ a b, a ≤ K → b ≤ K → ∀ z : ℤ, q a ≤ z → z ≤ q b → ∃ k, k ≤ K ∧ q k = z := by
   intro a b ha hb z hza hzb
-  rcases le_total a b with hab | hab
-  · -- forward sub-path starting at `a`
-    obtain ⟨k, hk, hqk⟩ :=
+  rcases Nat.le_total a b with hab | hab
+  · obtain ⟨k, hk, hqk⟩ :=
       int_path_crosses (q := fun i => q (a + i)) (b - a)
         (fun i hi => hstep (a + i) (by omega)) z (by simpa using hza)
-        (by rw [show a + (b - a) = b from by omega]; exact hzb)
+        (by rwa [Nat.add_sub_of_le hab])
     exact ⟨a + k, by omega, hqk⟩
-  · -- descending sub-path starting at `b`
-    obtain ⟨k, hk, hqk⟩ :=
-      int_path_crosses_down (q := fun i => q (b + i)) (a - b)
-        (fun i hi => hstep (b + i) (by omega)) z (by simpa using hzb)
-        (by rw [show b + (a - b) = a from by omega]; exact hza)
-    exact ⟨b + k, by omega, hqk⟩
+  · obtain ⟨k, hk, hqk⟩ :=
+      int_path_crosses (q := fun i => -q (b + i)) (a - b)
+        (fun i hi => by
+          rcases hstep (b + i) (by omega) with h | h
+          · exact Or.inr (by rw [← Nat.add_assoc, h]; omega)
+          · exact Or.inl (by rw [← Nat.add_assoc, h]; omega))
+        (-z) (by simpa using Int.neg_le_neg hzb)
+        (by rw [Nat.add_sub_of_le hab]; exact Int.neg_le_neg hza)
+    exact ⟨b + k, by omega, Int.neg_inj.mp hqk⟩
 
 /-! ### Two-window agreement (last-write argument)
 
@@ -388,49 +345,32 @@ private lemma window_pair_inv {M : Machine l s} {f : ℕ → HistoryEntry l s} {
     ∀ k, k ≤ p → ∀ x : ℤ,
       ((∃ i, i < k ∧ (f i).pos = x) → absSym (f (p + k)) (x + d) = absSym (f k) x) ∧
       ((∀ i, i < k → (f i).pos ≠ x) →
-        absSym (f (p + k)) (x + d) = absSym (f p) (x + d) ∧ absSym (f k) x = absSym (f 0) x) := by
-  intro k
-  induction k with
-  | zero =>
-      intro _ x
-      refine ⟨fun h => ?_, fun _ => ⟨rfl, rfl⟩⟩
-      obtain ⟨i, hi, _⟩ := h; omega
-  | succ k ih =>
-      intro hk x
-      have hkp : k < p := by omega
-      rw [show p + (k + 1) = p + k + 1 from by omega]
+        absSym (f (p + k)) (x + d) = absSym (f p) (x + d) ∧ absSym (f k) x = absSym (f 0) x)
+  | 0, _, _ => ⟨fun ⟨_, hi, _⟩ => (Nat.not_lt_zero _ hi).elim, fun _ => ⟨rfl, rfl⟩⟩
+  | k + 1, hk, x => by
+      have hkp : k < p := Nat.lt_of_succ_le hk
+      rw [← Nat.add_assoc]
       obtain ⟨s1, _, _, _, _, _, ha1⟩ := absSym_step (hrun1 k hkp)
       obtain ⟨s2, _, _, _, _, _, ha2⟩ := absSym_step (hrun2 k hkp)
       have hpk : (f (p + k)).pos = (f k).pos + d := hposd k hkp
       have hs : s1 = s2 := by
-        have e1 : absSym (f (k + 1)) ((f k).pos) = s1 := by rw [ha1]; simp
-        have e2 : absSym (f (p + k + 1)) ((f (p + k)).pos) = s2 := by rw [ha2]; simp
         have hw := hwsym k hkp
-        rw [e2, e1] at hw; exact hw.symm
-      have ihk := ih (by omega)
+        simpa only [ha1, ha2, ↓reduceIte] using hw.symm
+      have ihk := window_pair_inv hrun1 hrun2 hposd hwsym k (Nat.le_of_succ_le hk) x
       constructor
-      · intro hex
+      · intro ⟨i, hi, hix⟩
         rw [ha2 (x + d), ha1 x]
         by_cases hxk : x = (f k).pos
         · rw [ite_eq_left (by rw [hpk, hxk]), ite_eq_left hxk, hs]
-        · have hxd : (x + d) ≠ (f (p + k)).pos := by omega
-          rw [ite_eq_right hxd, ite_eq_right hxk]
-          have hvis : ∃ j, j < k ∧ (f j).pos = x := by
-            obtain ⟨i, hi, hix⟩ := hex
-            have hik : i < k := by
-              rcases Nat.lt_or_ge i k with h | h
-              · exact h
-              · have hik' : i = k := by omega
-                rw [hik'] at hix; exact absurd hix.symm hxk
-            exact ⟨i, hik, hix⟩
-          exact (ihk x).1 hvis
+        · rw [ite_eq_right (fun h => hxk (add_right_cancel (h.trans hpk))), ite_eq_right hxk]
+          rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi) with hik | rfl
+          · exact ihk.1 ⟨i, hik, hix⟩
+          · exact (hxk hix.symm).elim
       · intro hun
-        have hxk : (f k).pos ≠ x := hun k (by omega)
-        have hunk : ∀ i, i < k → (f i).pos ≠ x := fun i hi => hun i (by omega)
-        obtain ⟨ihu1, ihu2⟩ := (ihk x).2 hunk
-        rw [ha2 (x + d), ha1 x]
-        have hxd : (x + d) ≠ (f (p + k)).pos := by omega
-        rw [ite_eq_right hxd, ite_eq_right (fun h => hxk h.symm)]
+        have hxk : x ≠ (f k).pos := Ne.symm (hun k (Nat.lt_succ_self k))
+        obtain ⟨ihu1, ihu2⟩ := ihk.2 (fun i hi => hun i (Nat.lt_succ_of_lt hi))
+        rw [ha2 (x + d), ha1 x,
+            ite_eq_right (fun h => hxk (add_right_cancel (h.trans hpk))), ite_eq_right hxk]
         exact ⟨ihu1, ihu2⟩
 
 /-! ### The infinite periodic extension
@@ -455,19 +395,14 @@ private lemma loopCert_nonHalting_aux {M : Machine l s} {f : ℕ → HistoryEntr
     (hregf2 : ∀ i, i ≤ 2 * p → Reg (f i).pos)
     (hbase : AgreeShift d Reg (f (2 * p)) (f p)) :
     ¬ M.halts (f 0).cfg := by
-  set g := gExt M (f 0) with hg
-  have g_zero : g 0 = f 0 := rfl
-  have g_succ : ∀ n, g (n + 1) = (step? M (g n)).getD (g n) := fun n => rfl
-  -- The extension agrees with the recorded run on `[0, 2p]`.
+  set g := gExt M (f 0)
   have gf : ∀ n, n ≤ 2 * p → g n = f n := by
-    intro n
-    induction n with
+    intro n; induction n with
     | zero => intro _; rfl
     | succ n ih =>
         intro hn
-        rw [g_succ, ih (by omega), hrun n (by omega), Option.getD_some]
-  -- Strong-induction core: the step always succeeds, positions stay in `Reg`, and each window is a
-  -- `d`-shift of the previous one.
+        change (step? M (g n)).getD (g n) = f (n + 1)
+        rw [ih (Nat.le_of_succ_le hn), hrun n (Nat.lt_of_succ_le hn), Option.getD_some]
   have key : ∀ n, (step? M (g n) = some (g (n + 1))) ∧ Reg (g n).pos ∧
       (2 * p ≤ n → AgreeShift d Reg (g n) (g (n - p))) := by
     intro n
@@ -475,48 +410,38 @@ private lemma loopCert_nonHalting_aux {M : Machine l s} {f : ℕ → HistoryEntr
     | _ n IH =>
       have hAS : 2 * p ≤ n → AgreeShift d Reg (g n) (g (n - p)) := by
         intro hn
-        rcases Nat.lt_or_ge (2 * p) n with hlt | _
-        · -- `n > 2p`: step the previous window relation forward.
-          have hR1 := (IH (n - 1) (by omega)).2.2 (by omega)
-          have hReg1 := (IH (n - 1 - p) (by omega)).2.1
-          have hstep1 := (IH (n - 1 - p) (by omega)).1
-          obtain ⟨b', hb'step, hb'AS⟩ := AgreeShift.step hR1 hReg1 hstep1
-          have hstepn1 := (IH (n - 1) (by omega)).1
+        rcases Nat.lt_or_eq_of_le hn with hlt | rfl
+        · have hn1 : n - 1 < n := by omega
+          have hnp : n - 1 - p < n := by omega
+          obtain ⟨b', hb'step, hb'AS⟩ :=
+            AgreeShift.step ((IH _ hn1).2.2 (by omega)) (IH _ hnp).2.1 (IH _ hnp).1
           have hb'eq : b' = g n := by
-            have := Option.some.inj (hb'step.symm.trans hstepn1)
-            rw [this, show n - 1 + 1 = n from by omega]
-          rw [show n - 1 - p + 1 = n - p from by omega, hb'eq] at hb'AS
-          exact hb'AS
-        · -- `n = 2p`: the recorded base.
-          have hn2 : n = 2 * p := by omega
-          have e1 : g n = f (2 * p) := by rw [hn2]; exact gf (2 * p) (by omega)
-          have e2 : g (n - p) = f p := by
-            rw [hn2, show 2 * p - p = p from by omega]; exact gf p (by omega)
-          rw [e1, e2]; exact hbase
+            have h1 := Option.some.inj (hb'step.symm.trans (IH _ hn1).1)
+            rwa [Nat.sub_add_cancel (by omega : 1 ≤ n)] at h1
+          rwa [show n - 1 - p + 1 = n - p from by omega, hb'eq] at hb'AS
+        · rw [gf (2 * p) (Nat.le_refl _), show 2 * p - p = p from by omega,
+              gf p (by rw [Nat.two_mul]; exact Nat.le_add_left p p)]
+          exact hbase
       have hReg : Reg (g n).pos := by
-        rcases Nat.lt_or_ge (2 * p) n with _ | hle
-        · rw [(hAS (by omega)).2.1]
-          exact hRegClosed _ ((IH (n - p) (by omega)).2.1)
-        · rw [gf n (by omega)]; exact hregf2 n (by omega)
+        rcases Nat.lt_or_ge (2 * p) n with hlt | hle
+        · rw [(hAS (Nat.le_of_lt hlt)).2.1]
+          exact hRegClosed _ (IH (n - p) (by omega)).2.1
+        · rw [gf n hle]; exact hregf2 n hle
       have hStep : step? M (g n) = some (g (n + 1)) := by
         rcases Nat.lt_or_ge n (2 * p) with hlt | hge
-        · rw [gf n (by omega), hrun n (by omega), gf (n + 1) (by omega)]
-        · have hASn := hAS hge
-          obtain ⟨b', hb'step, _⟩ :=
-            AgreeShift.step hASn ((IH (n - p) (by omega)).2.1) ((IH (n - p) (by omega)).1)
-          have hgb : g (n + 1) = b' := by rw [g_succ, hb'step, Option.getD_some]
-          rw [hgb]; exact hb'step
+        · rw [gf n (Nat.le_of_lt hlt), hrun n hlt, gf (n + 1) hlt]
+        · obtain ⟨b', hb'step, _⟩ :=
+            AgreeShift.step (hAS hge) (IH (n - p) (by omega)).2.1 (IH (n - p) (by omega)).1
+          have hgb : g (n + 1) = b' := by
+            change (step? M (g n)).getD (g n) = b'; rw [hb'step, Option.getD_some]
+          rwa [hgb]
       exact ⟨hStep, hReg, hAS⟩
-  -- An infinite `step?`-run is a genuine infinite machine run.
   have hmulti : ∀ n, (g 0).cfg -[M]{n}-> (g n).cfg := by
-    intro n
-    induction n with
+    intro n; induction n with
     | zero => exact .refl
     | succ n ih => exact Machine.Multistep.tail ih (step?_step (key n).1)
-  intro hhalt
-  obtain ⟨kf, hkf⟩ := hhalt
-  have hrun' : (f 0).cfg -[M]{kf + 1}-> (g (kf + 1)).cfg := hmulti (kf + 1)
-  exact Machine.halts_in.exceeds hkf (by omega) hrun'
+  rintro ⟨kf, hkf⟩
+  exact Machine.halts_in.exceeds hkf (Nat.lt_succ_self kf) (hmulti (kf + 1))
 
 /-- **Core correctness (translated-cycler non-halting).**
 
@@ -536,46 +461,35 @@ theorem LoopCert.nonHalting {M : Machine l s} (c : LoopCert M) :
     ¬ M.halts (c.f 0).cfg := by
   set d : ℤ := (c.f c.p).pos - (c.f 0).pos with hd
   have hp : 1 ≤ c.p := c.hp
-  -- The two recorded windows.
   have hrun1 : ∀ i, i < c.p → step? M (c.f i) = some (c.f (i + 1)) :=
-    fun i hi => c.traj i (by omega)
+    fun i hi => c.traj i (by rw [Nat.two_mul]; exact Nat.lt_add_right c.p hi)
   have hrun2 : ∀ i, i < c.p → step? M (c.f (c.p + i)) = some (c.f (c.p + i + 1)) :=
-    fun i hi => c.traj (c.p + i) (by omega)
+    fun i hi => c.traj (c.p + i) (by rw [Nat.two_mul]; exact Nat.add_lt_add_left hi c.p)
   have hposd : ∀ i, i < c.p → (c.f (c.p + i)).pos = (c.f i).pos + d := by
     intro i hi
-    have h := c.pos_window_const i (by omega)
-    rw [Nat.add_comm c.p i]; omega
+    have h := c.pos_window_const i (Nat.le_of_lt hi)
+    rw [Nat.add_comm c.p i]; exact eq_add_of_sub_eq' h
   have hwsym : ∀ i, i < c.p →
       absSym (c.f (c.p + i + 1)) ((c.f (c.p + i)).pos) = absSym (c.f (i + 1)) ((c.f i).pos) := by
     intro i hi
-    obtain ⟨sym, dir, st, hg1, hg2, _, _⟩ := c.window_replay (j := i) hi
-    obtain ⟨symA, dirA, stA, hgA, _, _, haA⟩ := absSym_step (c.traj i (by omega))
-    obtain ⟨symB, dirB, stB, hgB, _, _, haB⟩ := absSym_step (c.traj (c.p + i) (by omega))
-    have eA : absSym (c.f (i + 1)) ((c.f i).pos) = symA := by simp [haA]
-    have eB : absSym (c.f (c.p + i + 1)) ((c.f (c.p + i)).pos) = symB := by simp [haB]
-    have hsA : symA = sym := by
-      have h := hgA.symm.trans hg1; simp only [Stmt.next.injEq] at h; exact h.1
-    have hsB : symB = sym := by
-      rw [show c.p + i = i + c.p from Nat.add_comm c.p i] at hgB
-      have h := hgB.symm.trans hg2; simp only [Stmt.next.injEq] at h; exact h.1
-    rw [eA, eB, hsA, hsB]
-  -- Each window-step is a `±1` move (used by the discrete IVT).
+    obtain ⟨sym, _, _, hg1, hg2, _, _⟩ := c.window_replay (j := i) hi
+    obtain ⟨symA, _, _, hgA, _, _, haA⟩ := absSym_step (hrun1 i hi)
+    obtain ⟨symB, _, _, hgB, _, _, haB⟩ := absSym_step (hrun2 i hi)
+    rw [haA, haB, ite_eq_left rfl, ite_eq_left rfl]
+    rw [hg1] at hgA; cases hgA
+    rw [Nat.add_comm c.p i, hg2] at hgB; cases hgB; rfl
   have hsteps : ∀ i, i < c.p - 1 →
       (c.f (i + 1)).pos = (c.f i).pos + 1 ∨ (c.f (i + 1)).pos = (c.f i).pos - 1 := by
     intro i hi
-    obtain ⟨sym, dir, st, _, _, hpos, _⟩ := absSym_step (c.traj i (by omega))
-    cases dir with
-    | left => exact Or.inr (by rw [hpos]; rfl)
-    | right => exact Or.inl (by rw [hpos]; rfl)
-  have Jp := window_pair_inv hrun1 hrun2 hposd hwsym c.p (le_refl _)
+    obtain ⟨_, dir, _, _, _, hpos, _⟩ := absSym_step (hrun1 i (by omega))
+    cases dir
+    · exact Or.inr hpos
+    · exact Or.inl hpos
+  have Jp := window_pair_inv hrun1 hrun2 hposd hwsym c.p (Nat.le_refl _)
   have hstate2 : (c.f (2 * c.p)).cfg.state = (c.f c.p).cfg.state := by
-    have h := (c.matchSH c.p (le_refl _)).1
-    rw [show c.p + c.p = 2 * c.p from by omega] at h; exact h.symm
-  have hpos2 : (c.f (2 * c.p)).pos = (c.f c.p).pos + d := by
-    have h2 := c.shift_eq
-    rw [show LoopCert.shift c.f c.p = (c.f (2 * c.p)).pos - (c.f c.p).pos from rfl] at h2
-    omega
-  -- A cell that is unvisited in the first window lies strictly to one side of every visited cell.
+    simpa only [Nat.two_mul] using (c.matchSH c.p (Nat.le_refl _)).1.symm
+  have hpos2 : (c.f (2 * c.p)).pos = (c.f c.p).pos + d :=
+    eq_add_of_sub_eq' c.shift_eq
   have houtside : ∀ x : ℤ, (∀ i, i < c.p → (c.f i).pos ≠ x) →
       (∀ i, i < c.p → x < (c.f i).pos) ∨ (∀ i, i < c.p → (c.f i).pos < x) := by
     intro x hvis
@@ -584,79 +498,85 @@ theorem LoopCert.nonHalting {M : Machine l s} (c : LoopCert M) :
     obtain ⟨⟨a, ha, hax⟩, ⟨b, hb', hxb⟩⟩ := hcon
     obtain ⟨k, hk, hkx⟩ :=
       int_path_bracket (q := fun i => (c.f i).pos) (K := c.p - 1) hsteps a b
-        (by omega) (by omega) x hax hxb
+        (Nat.le_sub_one_of_lt ha) (Nat.le_sub_one_of_lt hb') x hax hxb
     exact hvis k (by omega) hkx
-  -- Builds the base shift relation from an "unvisited cells are blank" obligation.
   have mkbase : ∀ Reg : ℤ → Prop,
       (∀ x, Reg x → (∀ i, i < c.p → (c.f i).pos ≠ x) →
         absSym (c.f c.p) (x + d) = absSym (c.f 0) x) →
       AgreeShift d Reg (c.f (2 * c.p)) (c.f c.p) := by
     intro Reg hunv
     refine ⟨hstate2, hpos2, fun x hRx => ?_⟩
-    rw [show 2 * c.p = c.p + c.p from by omega]
+    rw [Nat.two_mul]
     by_cases hvis : ∃ i, i < c.p ∧ (c.f i).pos = x
     · exact (Jp x).1 hvis
     · have hvis' : ∀ i, i < c.p → (c.f i).pos ≠ x := fun i hi hix => hvis ⟨i, hi, hix⟩
       obtain ⟨hA, hB⟩ := (Jp x).2 hvis'
       rw [hA, hB]; exact hunv x hRx hvis'
-  -- Every recorded position is the start of the first window shifted by `0`, `d`, or `2d`.
   have hwin : ∀ j, j ≤ 2 * c.p → ∃ i, i < c.p ∧
       ((c.f j).pos = (c.f i).pos ∨ (c.f j).pos = (c.f i).pos + d ∨
         (c.f j).pos = (c.f i).pos + 2 * d) := by
     intro j hj
     rcases Nat.lt_or_ge j c.p with h | h
     · exact ⟨j, h, Or.inl rfl⟩
-    · rcases Nat.lt_or_ge j (2 * c.p) with h2 | h2
+    · rcases Nat.lt_or_eq_of_le hj with h2 | rfl
       · refine ⟨j - c.p, by omega, Or.inr (Or.inl ?_)⟩
         have := hposd (j - c.p) (by omega)
-        rw [show c.p + (j - c.p) = j from by omega] at this; omega
-      · refine ⟨0, by omega, Or.inr (Or.inr ?_)⟩
-        have h0 := hposd 0 (by omega)
-        rw [show c.p + 0 = c.p from by omega] at h0
-        rw [show j = 2 * c.p from by omega]; omega
-  -- The shared blank-cell extension argument, independent of the translation direction.
+        rwa [Nat.add_sub_of_le h] at this
+      · refine ⟨0, hp, Or.inr (Or.inr ?_)⟩
+        rw [hpos2, show (c.f c.p).pos = (c.f 0).pos + d from eq_add_of_sub_eq' rfl,
+            Int.two_mul, add_assoc]
   have finish_blank : ∀ x : ℤ, absSym (c.f 0) x = default → absSym (c.f 0) (x + d) = default →
       (∀ i, i < c.p → (c.f i).pos ≠ x + d) → absSym (c.f c.p) (x + d) = absSym (c.f 0) x := by
     intro x hbx hbxd hne
     have hconst := absSym_const_of_unvisited (e := c.f) (x := x + d) (a := 0) c.p
-      (fun i hi => by simpa using hrun1 i hi) (fun i hi => by simpa using hne i hi)
-    rw [show (0 : ℕ) + c.p = c.p from by omega] at hconst
+      (fun i hi => by simpa only [Nat.zero_add] using hrun1 i hi)
+      (fun i hi => by simpa only [Nat.zero_add] using hne i hi)
+    rw [Nat.zero_add] at hconst
     rw [hconst, hbxd, hbx]
-  -- Extract the base check and split on the sign of the net shift.
   have hb := c.base
   rw [c.shift_eq, ← hd] at hb
   simp only [baseLoopCheck, beq_self_eq_true, Bool.true_and] at hb
   rcases lt_trichotomy d 0 with hdneg | hdzero | hdpos
-  · -- Left translation.
-    rw [ite_eq_right (by omega : ¬ d = 0), ite_eq_right (by omega : ¬ d > 0), Bool.and_eq_true] at hb
-    obtain ⟨hnvl, _⟩ := hb
-    simp only [noVisitedLeft, decide_eq_true_eq] at hnvl
+  · rw [ite_eq_right (ne_of_lt hdneg), ite_eq_right (not_lt.mpr (le_of_lt hdneg)),
+        Bool.and_eq_true] at hb
+    have hnvl : (c.f 0).cfg.tape.left = default := by
+      simpa only [noVisitedLeft, decide_eq_true_eq] using hb.1
+    have hle_d : ∀ y : ℤ, y + d ≤ y := fun y => by have := Int.add_le_add_left (le_of_lt hdneg) y; simpa using this
+    have hlt_d : ∀ y z : ℤ, y < z → y + d < z := fun y z h => lt_of_le_of_lt (hle_d y) h
     refine loopCert_nonHalting_aux (Reg := fun x => ∃ i, i < c.p ∧ x ≤ (c.f i).pos)
-      hp c.traj (fun x => fun ⟨i, hi, hix⟩ => ⟨i, hi, by omega⟩)
-      (fun j hj => by obtain ⟨i, hi, h⟩ := hwin j hj; exact ⟨i, hi, by rcases h with h | h | h <;> omega⟩)
-      (mkbase _ (fun x hRx hvis' => ?_))
+      hp c.traj (fun x ⟨i, hi, hix⟩ => ⟨i, hi, le_trans (hle_d x) hix⟩)
+      (fun j hj => by
+        obtain ⟨i, hi, h | h | h⟩ := hwin j hj
+        · exact ⟨i, hi, le_of_eq h⟩
+        · exact ⟨i, hi, h ▸ hle_d _⟩
+        · exact ⟨i, hi, h ▸ by rw [Int.two_mul, ← add_assoc]; exact le_trans (hle_d _) (hle_d _)⟩)
+      (mkbase _ (fun x ⟨i, hi, hix⟩ hvis' => ?_))
     rcases houtside x hvis' with hleft | hright
-    · exact finish_blank x (absSym_of_left_blank hnvl x (hleft 0 (by omega)))
-        (absSym_of_left_blank hnvl (x + d) (by have := hleft 0 (by omega); omega))
-        (fun i hi => by have := hleft i hi; omega)
-    · obtain ⟨i, hi, hix⟩ := hRx; exact absurd (hright i hi) (by omega)
-  · -- Pure cycle (`d = 0`).
-    refine loopCert_nonHalting_aux (Reg := fun _ => True) hp c.traj (fun _ _ => trivial)
+    · exact finish_blank x (absSym_of_left_blank hnvl x (hleft 0 hp))
+        (absSym_of_left_blank hnvl (x + d) (hlt_d _ _ (hleft 0 hp)))
+        (fun j hj => ne_of_gt (hlt_d _ _ (hleft j hj)))
+    · exact absurd (hright i hi) (not_lt.mpr hix)
+  · refine loopCert_nonHalting_aux (Reg := fun _ => True) hp c.traj (fun _ _ => trivial)
       (fun _ _ => trivial) (mkbase _ (fun x _ hvis' => ?_))
     rw [hdzero, add_zero]; exact ((Jp x).2 hvis').2
-  · -- Right translation.
-    rw [ite_eq_right (by omega : ¬ d = 0), ite_eq_left hdpos, Bool.and_eq_true] at hb
-    obtain ⟨hnvr, _⟩ := hb
-    simp only [noVisitedRight, decide_eq_true_eq] at hnvr
+  · rw [ite_eq_right (ne_of_gt hdpos), ite_eq_left hdpos, Bool.and_eq_true] at hb
+    have hnvr : (c.f 0).cfg.tape.right = default := by
+      simpa only [noVisitedRight, decide_eq_true_eq] using hb.1
+    have hge_d : ∀ y : ℤ, y ≤ y + d := fun y => by have := Int.add_le_add_left (le_of_lt hdpos) y; simpa using this
+    have hgt_d : ∀ y z : ℤ, y < z → y < z + d := fun y z h => lt_of_lt_of_le h (hge_d z)
     refine loopCert_nonHalting_aux (Reg := fun x => ∃ i, i < c.p ∧ (c.f i).pos ≤ x)
-      hp c.traj (fun x => fun ⟨i, hi, hix⟩ => ⟨i, hi, by omega⟩)
-      (fun j hj => by obtain ⟨i, hi, h⟩ := hwin j hj; exact ⟨i, hi, by rcases h with h | h | h <;> omega⟩)
-      (mkbase _ (fun x hRx hvis' => ?_))
+      hp c.traj (fun x ⟨i, hi, hix⟩ => ⟨i, hi, le_trans hix (hge_d x)⟩)
+      (fun j hj => by
+        obtain ⟨i, hi, h | h | h⟩ := hwin j hj
+        · exact ⟨i, hi, le_of_eq h.symm⟩
+        · exact ⟨i, hi, h ▸ hge_d _⟩
+        · exact ⟨i, hi, h ▸ by rw [Int.two_mul, ← add_assoc]; exact le_trans (hge_d _) (hge_d _)⟩)
+      (mkbase _ (fun x ⟨i, hi, hix⟩ hvis' => ?_))
     rcases houtside x hvis' with hleft | hright
-    · obtain ⟨i, hi, hix⟩ := hRx; exact absurd (hleft i hi) (by omega)
-    · exact finish_blank x (absSym_of_right_blank hnvr x (hright 0 (by omega)))
-        (absSym_of_right_blank hnvr (x + d) (by have := hright 0 (by omega); omega))
-        (fun i hi => by have := hright i hi; omega)
+    · exact absurd (hleft i hi) (not_lt.mpr hix)
+    · exact finish_blank x (absSym_of_right_blank hnvr x (hright 0 hp))
+        (absSym_of_right_blank hnvr (x + d) (hgt_d _ _ (hright 0 hp)))
+        (fun j hj => ne_of_lt (hgt_d _ _ (hright j hj)))
 
 /-! ### Decoding a successful `run` into a `LoopCert`
 
@@ -675,37 +595,30 @@ private lemma runFrom_sound {M : Machine l s} (g : ℕ → HistoryEntry l s)
     (hg : ∀ i, g (i + 1) = (step? M (g i)).getD (g i)) :
     ∀ fuel k, runFrom M fuel (g k) (hbHist g k) = true →
       (∀ i, k ≤ i → i < k + fuel → step? M (g i) = some (g (i + 1))) ∧
-      findLoop10 (g (k + fuel)) (g (k + fuel - 1)) (hbHist g (k + fuel - 1)) = true := by
-  intro fuel
-  induction fuel using Nat.strong_induction_on with
-  | _ fuel ih =>
-    match fuel with
-    | 0 => intro k h; simp [runFrom] at h
-    | F + 1 =>
-      intro k h
-      have hstep : step? M (g k) = some (g (k + 1)) := by
-        cases hs : step? M (g k) with
-        | none => rw [runFrom, hs] at h; simp at h
-        | some w =>
-            have hw : g (k + 1) = w := by rw [hg k, hs, Option.getD_some]
-            rw [hw]
-      rw [runFrom, hstep] at h
-      simp only at h
-      match F with
-      | 0 =>
-          refine ⟨fun i hi1 hi2 => ?_, ?_⟩
-          · have : i = k := by omega
-            subst this; exact hstep
-          · simpa using h
-      | F' + 1 =>
-          have hrec : runFrom M (F' + 1) (g (k + 1)) (hbHist g (k + 1)) = true := h
-          obtain ⟨hsteprec, hfloop⟩ := ih (F' + 1) (by omega) (k + 1) hrec
-          refine ⟨fun i hi1 hi2 => ?_, ?_⟩
-          · rcases Nat.lt_or_ge i (k + 1) with h' | h'
-            · have : i = k := by omega
-              subst this; exact hstep
-            · exact hsteprec i h' (by omega)
-          · rw [show k + (F' + 1 + 1) = k + 1 + (F' + 1) from by omega]; exact hfloop
+      findLoop10 (g (k + fuel)) (g (k + fuel - 1)) (hbHist g (k + fuel - 1)) = true
+  | 0, _, h => by cases h
+  | 1, k, h => by
+      simp only [runFrom] at h
+      cases hs : step? M (g k) with
+      | none => rw [hs] at h; cases h
+      | some w =>
+          have hw : g (k + 1) = w := by rw [hg k, hs, Option.getD_some]
+          rw [← hw] at hs; rw [hs] at h
+          refine ⟨fun i hi1 hi2 => ?_, h⟩
+          obtain rfl : i = k := Nat.le_antisymm (Nat.le_of_lt_succ hi2) hi1
+          exact hs
+  | fuel + 2, k, h => by
+      simp only [runFrom] at h
+      cases hs : step? M (g k) with
+      | none => rw [hs] at h; cases h
+      | some w =>
+          have hw : g (k + 1) = w := by rw [hg k, hs, Option.getD_some]
+          rw [← hw] at hs; rw [hs] at h
+          obtain ⟨hsteprec, hfloop⟩ := runFrom_sound g hg (fuel + 1) (k + 1) h
+          refine ⟨fun i hi1 hi2 => ?_, by rwa [Nat.succ_add] at hfloop⟩
+          rcases Nat.eq_or_lt_of_le hi1 with rfl | hlt
+          · exact hs
+          · exact hsteprec i hlt (by rwa [Nat.succ_add])
 
 /-- `verifyLoop1` soundness: walking the two tracks `g a, g (a-1), …` and `g b, g (b-1), …`
 backward, the loop check succeeds at some depth `t ≥ m` where the base condition holds and every
@@ -713,50 +626,34 @@ aligned pair up to `t` agrees on state and head. -/
 private lemma verifyLoop1_sound (g : ℕ → HistoryEntry l s) (dpos : ℤ) :
     ∀ b a m, b < a → verifyLoop1 (g a) (g b) (hbHist g a) (hbHist g b) m dpos = true →
       ∃ t, t ≤ b ∧ m ≤ t ∧ baseLoopCheck (g (a - t)) (g (b - t)) 0 dpos = true ∧
-        (∀ j, j ≤ t → sameStateHead (g (a - j)) (g (b - j)) = true) := by
-  intro b
-  induction b using Nat.strong_induction_on with
-  | _ b ih =>
-    intro a m hab hv
-    obtain ⟨a', rfl⟩ : ∃ a', a = a' + 1 := ⟨a - 1, by omega⟩
-    rcases b with _ | B
-    · simp only [hbHist, verifyLoop1, Bool.and_eq_true] at hv
-      obtain ⟨hssh, hbase⟩ := hv
+        (∀ j, j ≤ t → sameStateHead (g (a - j)) (g (b - j)) = true)
+  | 0, a + 1, m, _, hv => by
+      simp only [hbHist, verifyLoop1, Bool.and_eq_true] at hv
       have hm : m = 0 := by
-        simp only [baseLoopCheck, Bool.and_eq_true, beq_iff_eq] at hbase; exact hbase.1
-      refine ⟨0, le_refl _, by omega, ?_, ?_⟩
-      · simpa [hm] using hbase
-      · intro j hj
-        have : j = 0 := by omega
-        subst this; simpa using hssh
-    · simp only [hbHist, verifyLoop1, Bool.and_eq_true, Bool.or_eq_true] at hv
-      obtain ⟨hssh, hrest⟩ := hv
-      rcases hrest with hbase | hrec
+        have h := hv.2; simp only [baseLoopCheck, Bool.and_eq_true, beq_iff_eq] at h; exact h.1
+      subst hm
+      exact ⟨0, Nat.le_refl 0, Nat.le_refl 0, hv.2, fun j hj => by
+        cases Nat.eq_zero_of_le_zero hj; exact hv.1⟩
+  | b + 1, a + 1, m, hab, hv => by
+      simp only [hbHist, verifyLoop1, Bool.and_eq_true, Bool.or_eq_true] at hv
+      rcases hv.2 with hbase | hrec
       · have hm : m = 0 := by
-          simp only [baseLoopCheck, Bool.and_eq_true, beq_iff_eq] at hbase; exact hbase.1
-        refine ⟨0, by omega, by omega, ?_, ?_⟩
-        · simpa [hm] using hbase
-        · intro j hj
-          have : j = 0 := by omega
-          subst this; simpa using hssh
-      · obtain ⟨t', ht'b, ht'm, ht'base, ht'ssh⟩ := ih B (by omega) a' m.pred (by omega) hrec
-        rw [Nat.pred_eq_sub_one] at ht'm
-        refine ⟨t' + 1, by omega, by omega, ?_, ?_⟩
-        · rw [show a' + 1 - (t' + 1) = a' - t' from by omega,
-              show B + 1 - (t' + 1) = B - t' from by omega]
-          exact ht'base
-        · intro j hj
-          rcases Nat.eq_zero_or_pos j with hj0 | hj0
-          · subst hj0; simpa using hssh
-          · obtain ⟨j', rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by omega⟩
-            rw [show a' + 1 - (j' + 1) = a' - j' from by omega,
-                show B + 1 - (j' + 1) = B - j' from by omega]
-            exact ht'ssh j' (by omega)
+          have h := hbase; simp only [baseLoopCheck, Bool.and_eq_true, beq_iff_eq] at h; exact h.1
+        subst hm
+        exact ⟨0, Nat.zero_le _, Nat.le_refl 0, hbase, fun j hj => by
+          cases Nat.eq_zero_of_le_zero hj; exact hv.1⟩
+      · obtain ⟨t', ht'b, ht'm, ht'base, ht'ssh⟩ :=
+          verifyLoop1_sound g dpos b a m.pred (Nat.lt_of_succ_lt_succ hab) hrec
+        refine ⟨t' + 1, Nat.succ_le_succ ht'b, Nat.le_succ_of_pred_le ht'm, ?_, fun j hj => ?_⟩
+        · simpa only [Nat.succ_sub_succ_eq_sub] using ht'base
+        · cases j with
+          | zero => exact hv.1
+          | succ j' => simpa only [Nat.succ_sub_succ_eq_sub] using ht'ssh j' (Nat.le_of_succ_le_succ hj)
 
 /-- `sameStateHead` decoded into the `state`/`head` equalities it asserts. -/
 private lemma sameStateHead_eq {a b : HistoryEntry l s} (h : sameStateHead a b = true) :
     a.cfg.state = b.cfg.state ∧ a.cfg.tape.head = b.cfg.tape.head := by
-  simp only [sameStateHead, Bool.and_eq_true, decide_eq_true_eq] at h; exact h
+  simpa only [sameStateHead, Bool.and_eq_true, decide_eq_true_eq] using h
 
 /-- **Displacement constancy.** Along two tracks that agree on `(state, head)` at every aligned
 position, the head displacement between them is constant.  This is what makes the net shift `dpos`
@@ -767,12 +664,9 @@ private lemma dispConst {M : Machine l s} (g : ℕ → HistoryEntry l s) {bound 
     (hssh : ∀ j, j ≤ t → sameStateHead (g (bound - j)) (g (bound - p - j)) = true) :
     ∀ j, j ≤ t →
       (g (bound - j)).pos - (g (bound - p - j)).pos
-        = (g bound).pos - (g (bound - p)).pos := by
-  intro j
-  induction j with
-  | zero => intro _; simp
-  | succ j ih =>
-      intro hj
+        = (g bound).pos - (g (bound - p)).pos
+  | 0, _ => rfl
+  | j + 1, hj => by
       have hstepA : step? M (g (bound - (j + 1))) = some (g (bound - j)) := by
         have hr := hrun (bound - (j + 1)) (by omega)
         rwa [show bound - (j + 1) + 1 = bound - j from by omega] at hr
@@ -780,32 +674,19 @@ private lemma dispConst {M : Machine l s} (g : ℕ → HistoryEntry l s) {bound 
         have hr := hrun (bound - p - (j + 1)) (by omega)
         rwa [show bound - p - (j + 1) + 1 = bound - p - j from by omega] at hr
       obtain ⟨hst, hhd⟩ := sameStateHead_eq (hssh (j + 1) hj)
-      obtain ⟨symA, dirA, stA, hgetA, _, hposA, _⟩ := absSym_step hstepA
-      obtain ⟨symB, dirB, stB, hgetB, _, hposB, _⟩ := absSym_step hstepB
-      have hdir : dirA = dirB := by
-        have hget : M.get (g (bound - (j + 1))).cfg.state (g (bound - (j + 1))).cfg.tape.head
-            = M.get (g (bound - p - (j + 1))).cfg.state (g (bound - p - (j + 1))).cfg.tape.head := by
-          rw [hst, hhd]
-        rw [hgetA, hgetB] at hget
-        simp only [Stmt.next.injEq] at hget; exact hget.2.1
-      rw [hdir] at hposA
-      have ihv := ih (by omega)
-      omega
+      obtain ⟨_, dirA, _, hgetA, _, hposA, _⟩ := absSym_step hstepA
+      obtain ⟨_, dirB, _, hgetB, _, hposB, _⟩ := absSym_step hstepB
+      rw [hst, hhd, hgetB] at hgetA
+      cases hgetA
+      have ih := dispConst g hrun ht hssh j (Nat.le_of_succ_le hj)
+      rw [hposA, hposB, add_sub_add_right_eq_sub] at ih
+      exact ih
 
 /-- `verifyLoop1` with an empty second list and a nonzero counter never succeeds (the base check
 needs the counter to be `0`, and there is no list left to recurse on). -/
 private lemma verifyLoop1_nil {h0 h1 : HistoryEntry l s} {L0 : List (HistoryEntry l s)} {n : ℕ}
     {dpos : ℤ} : verifyLoop1 h0 h1 L0 [] (n + 1) dpos = false := by
   cases L0 <;> simp [verifyLoop1, baseLoopCheck]
-
-/-- One-step unfolding of `findLoop1` when both work-lists are long enough (the first arm). -/
-private lemma findLoop1_cons {h0 h1 h2 x z y : HistoryEntry l s}
-    {ls0 ls1' ls2' : List (HistoryEntry l s)} {n : ℕ} :
-    findLoop1 h0 h1 h2 ls0 (x :: ls1') (z :: y :: ls2') n =
-      ((sameStateHead h0 h1 && sameStateHead h0 h2 &&
-          verifyLoop1 h0 h1 ls0 (x :: ls1') (n + 1) (h0.pos - h1.pos)) ||
-        findLoop1 h0 x y ls0 ls1' ls2' (n + 1)) := by
-  rw [findLoop1]
 
 /-- `findLoop1` is `false` whenever the search reaches its base arm (work-lists too short): that
 arm verifies against an empty list with a nonzero counter, which always fails. -/
@@ -825,43 +706,37 @@ private lemma findLoop1_sound (g : ℕ → HistoryEntry l s) {bound : ℕ} :
       findLoop1 (g bound) (g (bound - 1 - n)) (g (bound - 2 - 2 * n))
         (hbHist g bound) (hbHist g (bound - 1 - n)) (hbHist g (bound - 2 - 2 * n)) n = true →
       ∃ p, 1 ≤ p ∧ verifyLoop1 (g bound) (g (bound - p)) (hbHist g bound) (hbHist g (bound - p))
-             p ((g bound).pos - (g (bound - p)).pos) = true := by
-  intro F
-  induction F with
-  | zero =>
-      intro n hF hfl
-      rw [findLoop1_base_false (Or.inl (show hbHist g (bound - 1 - n) = [] from by
-        rw [show bound - 1 - n = 0 from by omega]; rfl))] at hfl
-      simp at hfl
-  | succ F ih =>
-      intro n hF hfl
-      by_cases hc : 1 ≤ bound - 1 - n ∧ 2 ≤ bound - 2 - 2 * n
-      · obtain ⟨hc1, hc2⟩ := hc
-        obtain ⟨a1, ha1⟩ : ∃ k, bound - 1 - n = k + 1 := ⟨bound - 2 - n, by omega⟩
-        obtain ⟨a2, ha2⟩ : ∃ k, bound - 2 - 2 * n = k + 2 := ⟨bound - 4 - 2 * n, by omega⟩
-        have e1 : hbHist g (a1 + 1) = g a1 :: hbHist g a1 := rfl
-        have e2 : hbHist g (a2 + 2) = g (a2 + 1) :: g a2 :: hbHist g a2 := rfl
-        rw [ha1, ha2, e1, e2, findLoop1_cons, Bool.or_eq_true, Bool.and_eq_true,
-            Bool.and_eq_true] at hfl
-        rcases hfl with ⟨⟨_, _⟩, hV⟩ | hR
-        · refine ⟨n + 1, by omega, ?_⟩
-          rw [show bound - (n + 1) = a1 + 1 from by omega, e1]
-          exact hV
-        · rw [show a1 = bound - 1 - (n + 1) from by omega,
-              show a2 = bound - 2 - 2 * (n + 1) from by omega] at hR
-          exact ih (n + 1) (by omega) hR
-      · exfalso
-        have hbase : hbHist g (bound - 1 - n) = [] ∨ hbHist g (bound - 2 - 2 * n) = []
-            ∨ ∃ w, hbHist g (bound - 2 - 2 * n) = [w] := by
-          by_cases h1 : 1 ≤ bound - 1 - n
-          · have h2 : bound - 2 - 2 * n < 2 := by
-              by_contra hcon; exact hc ⟨h1, by omega⟩
-            rcases Nat.lt_or_ge (bound - 2 - 2 * n) 1 with hz | ho
-            · exact Or.inr (Or.inl (by rw [show bound - 2 - 2 * n = 0 from by omega]; rfl))
-            · exact Or.inr (Or.inr ⟨g 0, by rw [show bound - 2 - 2 * n = 1 from by omega]; rfl⟩)
-          · exact Or.inl (by rw [show bound - 1 - n = 0 from by omega]; rfl)
-        rw [findLoop1_base_false hbase] at hfl
-        simp at hfl
+             p ((g bound).pos - (g (bound - p)).pos) = true
+  | 0, n, hF, hfl => by
+      rw [findLoop1_base_false (Or.inl (by rw [Nat.eq_zero_of_le_zero hF]; rfl))] at hfl
+      cases hfl
+  | F + 1, n, hF, hfl => by
+      cases h1 : bound - 1 - n with
+      | zero =>
+          rw [h1] at hfl
+          rw [findLoop1_base_false (Or.inl rfl : hbHist g 0 = [] ∨ _)] at hfl; cases hfl
+      | succ a1 =>
+          cases h2 : bound - 2 - 2 * n with
+          | zero =>
+              rw [h2] at hfl
+              rw [findLoop1_base_false (Or.inr (Or.inl rfl) : _ ∨ hbHist g 0 = [] ∨ _)] at hfl; cases hfl
+          | succ a2' =>
+              cases a2' with
+              | zero =>
+                  rw [h2] at hfl
+                  rw [findLoop1_base_false (Or.inr (Or.inr ⟨g 0, rfl⟩) : _ ∨ _ ∨ ∃ w, hbHist g 1 = [w])] at hfl
+                  cases hfl
+              | succ a2 =>
+                  rw [h1, h2] at hfl
+                  simp only [hbHist] at hfl
+                  rw [findLoop1, Bool.or_eq_true, Bool.and_eq_true, Bool.and_eq_true] at hfl
+                  rcases hfl with ⟨⟨_, _⟩, hV⟩ | hR
+                  · refine ⟨n + 1, Nat.succ_pos n, ?_⟩
+                    rw [show bound - (n + 1) = a1 + 1 from by omega]
+                    exact hV
+                  · rw [show a1 = bound - 1 - (n + 1) from by omega,
+                        show a2 = bound - 2 - 2 * (n + 1) from by omega] at hR
+                    exact findLoop1_sound g F (n + 1) (by omega) hR
 
 /-- `findLoop10` soundness: it just sets up the `findLoop1` search at `n = 0`. -/
 private lemma findLoop10_sound (g : ℕ → HistoryEntry l s) {bound : ℕ}
@@ -869,75 +744,49 @@ private lemma findLoop10_sound (g : ℕ → HistoryEntry l s) {bound : ℕ}
     (h : findLoop10 (g bound) (g (bound - 1)) (hbHist g (bound - 1)) = true) :
     ∃ p, 1 ≤ p ∧ verifyLoop1 (g bound) (g (bound - p)) (hbHist g bound) (hbHist g (bound - p))
            p ((g bound).pos - (g (bound - p)).pos) = true := by
-  obtain ⟨b, rfl⟩ : ∃ b, bound = b + 2 := ⟨bound - 2, by omega⟩
-  rw [show hbHist g (b + 2 - 1) = g b :: hbHist g b from by
-        rw [show b + 2 - 1 = b + 1 from by omega]; rfl, findLoop10,
-      show b + 2 - 1 = b + 1 from by omega] at h
-  refine findLoop1_sound g (b + 1) 0 (by omega) ?_
-  rw [show b + 2 - 1 - 0 = b + 1 from by omega, show b + 2 - 2 - 2 * 0 = b from by omega]
-  exact h
+  obtain ⟨b, rfl⟩ := Nat.exists_eq_add_of_le' hb2
+  exact findLoop1_sound g (b + 1) 0 (Nat.le_refl _) h
 
 /-- **Decoding.** A successful `run` yields a `LoopCert`. -/
 theorem loopCert_of_run {M : Machine l s} {bound : ℕ} (h : run bound M = true) :
     Nonempty (LoopCert M) := by
-  set g := gExt M (⟨init, 0⟩ : HistoryEntry l s) with hgdef
-  have hg : ∀ i, g (i + 1) = (step? M (g i)).getD (g i) := fun _ => rfl
-  have hg0 : (g 0).cfg = (init : Config l s) := rfl
-  have hrun0 : runFrom M bound (g 0) (hbHist g 0) = true := h
-  obtain ⟨hsteps0, hfl10⟩ := runFrom_sound g hg bound 0 hrun0
+  set g := gExt M (⟨init, 0⟩ : HistoryEntry l s)
+  obtain ⟨hsteps0, hfl10⟩ := runFrom_sound g (fun _ => rfl) bound 0 h
   simp only [Nat.zero_add] at hsteps0 hfl10
   have hsteps : ∀ i, i < bound → step? M (g i) = some (g (i + 1)) :=
     fun i hi => hsteps0 i (Nat.zero_le i) hi
-  -- the run reaches ≥ 2 configs (needed for the loop search to find a length-`p` window)
   have hb2 : 2 ≤ bound := by
     by_contra hlt
-    rw [show bound - 1 = 0 from by omega, show hbHist g 0 = [] from rfl, findLoop10] at hfl10
-    exact absurd hfl10 (by simp)
+    rw [show bound - 1 = 0 from by omega] at hfl10; cases hfl10
   obtain ⟨p, hp, hV⟩ := findLoop10_sound g hb2 hfl10
   obtain ⟨t, htb, htm, htbase, htssh⟩ :=
     verifyLoop1_sound g ((g bound).pos - (g (bound - p)).pos) (bound - p) bound p (by omega) hV
-  -- multistep reachability of every visited config
   have hmulti : ∀ k, k ≤ bound → (g 0).cfg -[M]{k}-> (g k).cfg := by
-    intro k
-    induction k with
+    intro k; induction k with
     | zero => intro _; exact .refl
     | succ k ih =>
         intro hk
-        exact Machine.Multistep.tail (ih (by omega)) (step?_step (hsteps k (by omega)))
-  -- net shift is the displacement read off at the front
+        exact Machine.Multistep.tail (ih (Nat.le_of_succ_le hk))
+          (step?_step (hsteps k (Nat.lt_of_succ_le hk)))
   have hdisp := dispConst g hsteps (p := p) (t := t) (by omega) htssh
   refine ⟨{
     f := fun i => g (bound - p - t + i)
     p := p
     hp := hp
-    reach := by
-      have := (hmulti (bound - p - t) (by omega)).to_evstep
-      rwa [hg0] at this
-    traj := by
-      intro i hi
-      have := hsteps (bound - p - t + i) (by omega)
-      rwa [show bound - p - t + i + 1 = bound - p - t + (i + 1) from by omega] at this
-    matchSH := by
-      intro j hj
-      obtain ⟨hst, hhd⟩ := sameStateHead_eq (htssh (t - j) (by omega))
+    reach := (hmulti (bound - p - t) (by omega)).to_evstep
+    traj := fun i hi => hsteps (bound - p - t + i) (by omega)
+    matchSH := fun j hj => by
+      obtain ⟨hst, hhd⟩ := sameStateHead_eq (htssh (t - j) (Nat.sub_le t j))
       rw [show bound - (t - j) = bound - p - t + (j + p) from by omega,
           show bound - p - (t - j) = bound - p - t + j from by omega] at hst hhd
       exact ⟨hst.symm, hhd.symm⟩
     base := by
       have hshift : LoopCert.shift (fun i => g (bound - p - t + i)) p
           = (g bound).pos - (g (bound - p)).pos := by
-        have hd := hdisp (t - p) (by omega)
-        rw [show bound - (t - p) = bound - p - t + 2 * p from by omega,
-            show bound - p - (t - p) = bound - p - t + p from by omega] at hd
-        simp only [LoopCert.shift]
-        rw [show bound - p - t + 2 * p = bound - p - t + 2 * p from rfl]
-        omega
-      rw [hshift,
-          show bound - p - t + p = bound - t from by omega,
-          show bound - p - t + 0 = bound - p - t from by omega]
-      rw [show bound - p - t = bound - p - t from rfl]
-      have : bound - p - t = (bound - p) - t := by omega
-      rw [this]
+        have hd := hdisp (t - p) (Nat.sub_le t p)
+        rwa [show bound - (t - p) = bound - p - t + 2 * p from by omega,
+             show bound - p - (t - p) = bound - p - t + p from by omega] at hd
+      rw [hshift, show bound - p - t + p = bound - t from by omega, Nat.add_zero]
       exact htbase
   }⟩
 

@@ -32,78 +32,42 @@ notation M " ~m " M' => Isomorph M M'
 namespace Isomorph
 
 @[symm]
-lemma symm (h: M ~m M'): M' ~m M :=
-by induction h with
-| refl => exact refl _
-| states L L' M hL hL' => {
-  have he := states L L' (M.perm L L') hL hL'
-  simp at he
-  exact he
-}
-| symbols S S' M hS hS' => {
-  have he := symbols S S' (M.translated S S') hS hS'
-  simp at he
-  exact he
-}
-| trans M₁ M₂ M₃ _ _ IH₁ IH₂ => {
-  exact trans M₃ M₂ M₁ IH₂ IH₁
-}
+lemma symm (h: M ~m M'): M' ~m M := by
+  induction h with
+  | refl => exact refl _
+  | states L L' M hL hL' => simpa using states L L' (M.perm L L') hL hL'
+  | symbols S S' M hS hS' => simpa using symbols S S' (M.translated S S') hS hS'
+  | trans _ _ _ _ _ ih1 ih2 => exact trans _ _ _ ih2 ih1
 
-lemma equi_halts (h: M ~m M'): (M, default) =H (M', default) :=
-by induction h with
-| refl => exact equi_halts.refl
-| states L L' M hL hL' => {
-  exact perm.nz_equi hL hL'
-}
-| symbols S S' M hS hS' => {
-  exact translated.equi_halts' hS.symm hS'.symm
-}
-| trans M₁ M₂ M₃ _ _ IH₁ Ih₂ => exact equi_halts.trans IH₁ Ih₂
+lemma equi_halts (h: M ~m M'): (M, default) =H (M', default) := by
+  induction h with
+  | refl => exact equi_halts.refl
+  | states _ _ _ hL hL' => exact perm.nz_equi hL hL'
+  | symbols _ _ _ hS hS' => exact translated.equi_halts' hS.symm hS'.symm
+  | trans _ _ _ _ _ ih1 ih2 => exact equi_halts.trans ih1 ih2
 
-lemma same_halt_time {l s} {M M': Machine l s} (h: M ~m M') (hM: M.halts_in n default): M'.halts_in n default :=
-by induction h with
-| refl M => trivial
-| states L L' M hL hL' => {
-  apply perm.isTransformation.same_halt_time₁ hM
-  symm at hL hL'
-  simp [default] at *
-  symm
-  exact swap.ne hL hL'
-}
-| symbols S S' M hS hS'=> {
-  symm at hS hS'
-  apply (translated.transformation hS hS').same_halt_time₁ hM
-  suffices (default: Turing.Tape (Symbol s)).translate S S' hS hS' = default by {
-    rw [
-      show (default: Config l s).tape = default by rfl,
-      this
-    ]
-    rfl
-  }
-  simp [Turing.Tape.translate]
-}
-| trans M₁ _ _ _ _ IH₁ IH₂ => exact IH₂ $ IH₁ hM
+lemma same_halt_time {l s} {M M': Machine l s} (h: M ~m M') (hM: M.halts_in n default): M'.halts_in n default := by
+  induction h with
+  | refl => exact hM
+  | states L L' M hL hL' =>
+    exact perm.isTransformation.same_halt_time₁ hM
+      (congrArg (Config.mk · default) (swap.ne hL.symm hL'.symm).symm)
+  | symbols S S' M hS hS' =>
+    exact (translated.transformation hS.symm hS'.symm).same_halt_time₁ hM
+      (congrArg (Config.mk default) (by rw [show (default : Config l s).tape = default from rfl, Turing.Tape.translate, Turing.Tape.map_default]))
+  | trans _ _ _ _ _ ih1 ih2 => exact ih2 (ih1 hM)
 
 instance setoid: Setoid (Machine l s) where
   r := Isomorph
-  iseqv := {
-    refl := refl
-    symm := symm
-    trans := by {
-      intro x y z hx hy
-      exact trans x y z hx hy
-    }
-  }
+  iseqv := ⟨refl, symm, fun hx hy => trans _ _ _ hx hy⟩
 
 instance instIsTrans: IsTrans (Machine l s) Isomorph where
   trans := trans
 
 def EqTM (l s: ℕ) := Quotient (α:=Machine l s) setoid
 
-def EqTM.halts (M: EqTM l s): Prop := Quotient.liftOn M (Machine.halts · default) (by {
-  intro A B h
-  exact propext (equi_halts h)
-})
+def EqTM.halts (M: EqTM l s): Prop :=
+  Quotient.liftOn M (Machine.halts · default) fun _ _ h => propext (equi_halts h)
 
 /--
 It is sufficient to consider one TM per isomorphism class to prove that all TMs are decided.

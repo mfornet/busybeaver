@@ -39,11 +39,7 @@ def SymbolicTape.match (T T': SymbolicTape s): Prop :=
 
 @[simp]
 lemma SymbolicTape.match.refl {T: SymbolicTape s}: T.match T :=
-by {
-  intro _
-  right
-  rfl
-}
+  fun _ => Or.inr rfl
 
 local notation T " ⊨ " T' => SymbolicTape.match T T'
 
@@ -80,28 +76,17 @@ def symbolic_halting (M: Machine l s): Finset (SymbolicConfig l s) :=
   M.halting_trans.image λ ⟨lab, sym⟩ ↦ SymbolicConfig.from_trans lab sym
 
 lemma symbolic_halting.is_last_state {M: Machine l s} {C: Config l s} (hC: M.LastState C):
-  (SymbolicConfig.from_trans C.state C.tape.head) ∈ symbolic_halting M :=
-by {
-  simp [symbolic_halting]
-  use C.state, C.tape.head
-  constructor
-  ·
-    contrapose! hC; simp_all +decide [ Machine.LastState ] ;
-  · rfl
-}
+  (SymbolicConfig.from_trans C.state C.tape.head) ∈ symbolic_halting M := by
+  simp only [symbolic_halting, Finset.mem_image, Prod.exists]
+  exact ⟨C.state, C.tape.head, by simpa [Machine.LastState] using hC, rfl⟩
 
 @[simp]
 lemma SymbolicConfig.from_trans.matches {C: Config l s}:
   SymbolicConfig.from_trans C.state C.tape.head |>.matchesConfig C :=
-by {
-  unfold from_trans
-  constructor
-  · simp only [beq_self_eq_true]
-  · simp only
-    intro i
-    simp [Turing.Tape.nth]
-    split <;> tauto
-}
+  ⟨beq_self_eq_true _, fun
+    | .ofNat 0 => Or.inr rfl
+    | .ofNat (_ + 1) => Or.inl rfl
+    | .negSucc _ => Or.inl rfl⟩
 
 /--
 Tries to apply `M L S` backwards if possible, returning the resulting symbolic configuration.
@@ -155,70 +140,49 @@ def backward_step (M: Machine l s) (C: SymbolicConfig l s): Multiset (SymbolicCo
     Finset.univ (α:=Label l × Symbol s) |>.val.filterMap (λ ⟨L, S⟩ ↦ matchingConfig? M C L S)
 
 @[simp]
-lemma Multiset.filterMap_zero {S: Multiset α}: (S.filterMap f = 0) ↔ ∀ a ∈ S, f a = .none :=
-by induction S using Multiset.induction_on with
-| empty => simp
-| cons a S IH => {
-  match fA: f a with
-  | .none => {
-    rw [Multiset.filterMap_cons_none _ _ fA]
-    simp [fA, IH]
-  }
-  | .some b => {
-    simp [Multiset.filterMap_cons_some _ _ _ fA]
-    intro hB
-    rw [fA] at hB
-    cases hB
-  }
-}
-
-lemma backward_step.empty_step {C: SymbolicConfig l s} (h: backward_step M C = ∅) (hCC': C.matchesConfig C'): ¬(A -[M]-> C') :=
-by
-  contrapose! h; simp_all +decide [ backward_step ] ;
-  obtain ⟨C₀, hC₀⟩ := matchingConfig?.correct h hCC';
-  grind
+lemma Multiset.filterMap_zero {S: Multiset α}: (S.filterMap f = 0) ↔ ∀ a ∈ S, f a = .none := by
+  induction S using Multiset.induction_on with
+  | empty => simp
+  | cons a S IH =>
+    cases fA : f a with
+    | none => simp [Multiset.filterMap_cons_none _ _ fA, fA, IH]
+    | some b => simp [Multiset.filterMap_cons_some _ _ _ fA, fA]
 
 lemma backward_step.correct {C C': Config l s} {Cs: SymbolicConfig l s}
-  (hC: C -[M]-> C') (hC': Cs.matchesConfig C'): ∃C₀ ∈ backward_step M Cs, C₀.matchesConfig C :=
-by {
-  simp [backward_step]
-  obtain ⟨C₀, hC₀⟩ := matchingConfig?.correct hC hC'
-  use C₀
-  constructor
-  · use C.state, C.tape.head, hC₀.1
-  · exact hC₀.2
-}
+    (hC: C -[M]-> C') (hC': Cs.matchesConfig C'): ∃C₀ ∈ backward_step M Cs, C₀.matchesConfig C := by
+  obtain ⟨C₀, hC₀, hm⟩ := matchingConfig?.correct hC hC'
+  exact ⟨C₀, by simp [backward_step]; exact ⟨C.state, C.tape.head, hC₀⟩, hm⟩
+
+lemma backward_step.empty_step {C: SymbolicConfig l s} (h: backward_step M C = ∅) (hCC': C.matchesConfig C'): ¬(A -[M]-> C') := by
+  intro hAC'
+  obtain ⟨C₀, hmem, _⟩ := backward_step.correct hAC' hCC'
+  simp [h] at hmem
 
 def Multiset.all (S: Multiset α): (α → Bool) → Bool :=
-  Quotient.liftOn S List.all (by {
-    intro A B hAB
+  Quotient.liftOn S List.all fun _ _ hAB => by
     ext f
-    induction hAB using List.Perm.recOn with try simp
-    | @cons head tail tail' _ IH => rw [IH]
-    | @swap head head' l => rw [Bool.and_left_comm]
-    | @trans _ _ _ _ _ IH₁ IH₂ => {
-      rw [IH₁]
-      exact IH₂
-    }
-  })
+    induction hAB with
+    | nil => rfl
+    | cons _ _ ih => simp [ih]
+    | swap => simp [Bool.and_left_comm]
+    | trans _ _ ih₁ ih₂ => exact ih₁.trans ih₂
 
 @[simp]
-theorem Multiset.all.empty: Multiset.all 0 f = true :=
-  by rfl
+theorem Multiset.all.empty: Multiset.all 0 f = true := rfl
 
 @[simp]
 theorem Multiset.all.cons {S: Multiset α}: Multiset.all (a ::ₘ S) f = true ↔ f a && Multiset.all S f :=
-  Quotient.inductionOn S <| fun _ ↦ by rfl
+  Quotient.inductionOn S fun _ => Iff.rfl
 
 @[simp]
 theorem Multiset.all.true {S: Multiset α}: Multiset.all S f = true ↔ ∀ a ∈ S, f a = true :=
-  Quotient.inductionOn S <| fun _ ↦ by simp [Multiset.all]
+  Quotient.inductionOn S fun _ => by simp [Multiset.all]
 
 def Finset.all (S: Finset α): (α → Bool) → Bool := Multiset.all S.val
 
 @[simp]
 lemma Finset.all.true {S: Finset α}: Finset.all S f = true ↔ ∀ a ∈ S, f a = true :=
-  by simp [Finset.all]
+  Multiset.all.true
 
 def backwardReason (bound: ℕ) (M: Machine l s) (C: SymbolicConfig l s): Bool :=
 match bound with
@@ -226,24 +190,16 @@ match bound with
 | n + 1 => Multiset.all (backward_step M C) (λ C ↦ backwardReason n M C)
 
 theorem backwardReason.correct {C C': Config l s} {Cs: SymbolicConfig l s}
-  (hCs: Cs.matchesConfig C') (hBw: backwardReason bound M Cs):
-  ¬C -[M]{bound}-> C' :=
-by {
-  intro hC
+    (hCs: Cs.matchesConfig C') (hBw: backwardReason bound M Cs):
+    ¬C -[M]{bound}-> C' := by
   induction bound generalizing C' Cs with
-  | zero =>
-    unfold backwardReason at hBw
-    cases hBw
+  | zero => cases hBw
   | succ n IH =>
-    simp [backwardReason] at hBw
+    intro hC
+    rw [backwardReason, Multiset.all.true] at hBw
     obtain ⟨C₀, hCC₀, hC₀⟩ := hC.split
-    apply Multistep.single' at hC₀
-
-    obtain ⟨Cbw, hCbwi, hCbwm⟩ := backward_step.correct hC₀ hCs
-
-    specialize hBw Cbw hCbwi
-    exact IH hCbwm hBw hCC₀
-}
+    obtain ⟨Cbw, hCbwi, hCbwm⟩ := backward_step.correct hC₀.single' hCs
+    exact IH hCbwm (hBw Cbw hCbwi) hCC₀
 
 end Machine
 
@@ -252,30 +208,12 @@ open Machine
 def backwardsReasoningDecider (bound: ℕ) (M: Machine l s): HaltM M Unit := do
   let ⟨_, prf⟩ ← boundedExplore bound M
   if h: Finset.all (symbolic_halting M) (backwardReason bound M) then
-    .loops_prf (by {
-      intro ⟨n, hCl⟩
-      simp at h
-
-      have hn: bound ≤ n := halts_in.within hCl prf
-
-      obtain ⟨C, Cl, Cr⟩ := hCl
-
-      rw [
-        show n = (n - bound) + bound from
-          (Nat.sub_eq_iff_eq_add hn).mp rfl
-      ] at Cr
-
-      obtain ⟨Cp, _, hCont⟩ := Cr.split
-
-      let CsH := SymbolicConfig.from_trans C.state C.tape.head
-      have hCsH: CsH ∈ M.symbolic_halting := symbolic_halting.is_last_state Cl
-
-      specialize h CsH hCsH
-
-      apply backwardReason.correct (C':=C) (Cs:=CsH)
-      · exact SymbolicConfig.from_trans.matches
-      · exact h
-      · exact hCont
-    })
+    .loops_prf fun ⟨n, C, Cl, Cr⟩ => by
+      rw [Finset.all.true] at h
+      have hn : bound ≤ n := halts_in.within ⟨C, Cl, Cr⟩ prf
+      rw [(Nat.sub_eq_iff_eq_add hn).mp rfl] at Cr
+      obtain ⟨_, _, hCont⟩ := Cr.split
+      exact backwardReason.correct SymbolicConfig.from_trans.matches
+        (h _ (symbolic_halting.is_last_state Cl)) hCont
   else
     .unknown ()

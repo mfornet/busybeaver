@@ -30,23 +30,16 @@ lemma nonHalting (inst: ClosedSet M p I): ¬M.halts I := by
       obtain ⟨F, hFL, hFR⟩ := hFinal
       cases hFR
       obtain ⟨⟨N, pN⟩, hN⟩ := inst.enters
-      have hIN := TM.Table.Machine.halts_in.evstep_same hFL hN
-      simp at hIN
-      cases hIN
-      obtain ⟨_, hNN'⟩ := inst.closed ⟨I, pN⟩
+      cases TM.Table.Machine.halts_in.evstep_same hFL hN
+      obtain ⟨_, hNN'⟩ := inst.closed ⟨N, pN⟩
       exact TM.Table.Machine.halts_in.no_progress hFL hNN'
   | ind n IH =>
       obtain ⟨⟨N, pN⟩, hN⟩ := inst.enters
       obtain ⟨⟨N', pN'⟩, hNN'⟩ := inst.closed ⟨N, pN⟩
-      simp_all
-      have hIN' := calc I
-        _ -[M]->* N := hN
-        _ -[M]->+ N' := hNN'
-      obtain ⟨nfin, hnfin⟩ := hIN'.to_multistep
+      obtain ⟨nfin, hnfin⟩ := (Trans.trans hN hNN').to_multistep
       have hnfinn := TM.Table.Machine.halts_in.within hFinal hnfin
-      have hnfinHalts := TM.Table.Machine.halts_in.precedes hFinal hnfin hnfinn
-      simp [*] at hnfinn hnfinHalts
-      exact IH _ (Nat.sub_le n nfin) (inst.offset pN') hnfinHalts
+      exact IH _ (Nat.succ_sub_succ_eq_sub n nfin ▸ Nat.sub_le n nfin)
+        (inst.offset pN') (TM.Table.Machine.halts_in.precedes hFinal hnfin hnfinn)
 
 /-- Proves non-termination using closed set reasonning. -/
 macro "closed_set" p:term : tactic =>

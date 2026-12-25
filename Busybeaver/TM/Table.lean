@@ -17,135 +17,63 @@ structure Machine (l s: ℕ) where
   wf: vals.size = (l + 1) * (s + 1)
 
 def Machine.get_index (M: Machine l s) (lab: Label l) (sym: Symbol s): Fin M.vals.size :=
-  ⟨lab.val * (s + 1) + sym.val, by {
-    obtain ⟨vals, vwf⟩ := M
-    obtain ⟨lab, hlab⟩ := lab
-    obtain ⟨sym, hsym⟩ := sym
-    simp [vwf]
-    calc lab * (s + 1) + sym
-      _ ≤ l * (s + 1) + sym := by {
-        simp
-        refine Nat.mul_le_mul ?_ (Nat.le_refl _)
-        exact Nat.le_of_lt_succ hlab
-      }
-      _ < l * (s + 1) + (s + 1) := by {
-        simp
-        exact hsym
-      }
-      _ = (l + 1) * (s + 1) := (Nat.succ_mul l (s + 1)).symm
-  }⟩
+  ⟨lab.val * (s + 1) + sym.val, M.wf ▸
+    calc lab.val * (s + 1) + sym.val
+      _ ≤ l * (s + 1) + sym.val := Nat.add_le_add_right (Nat.mul_le_mul_right _ (Nat.le_of_lt_succ lab.isLt)) _
+      _ < l * (s + 1) + (s + 1) := Nat.add_lt_add_left sym.isLt _
+      _ = (l + 1) * (s + 1) := (Nat.succ_mul l (s + 1)).symm⟩
 
 @[simp]
 lemma Machine.get_index.size_only {M M': Machine l s} {lab: Label l} {sym: Symbol s}:
-  (M.get_index lab sym).val = (M'.get_index lab sym).val := by rfl
+  (M.get_index lab sym).val = (M'.get_index lab sym).val := rfl
 
 @[simp]
 lemma Machine.get_index.embed {M: Machine l s} {lab lab': Label l} {sym sym': Symbol s}:
-  (M.get_index lab sym = M.get_index lab' sym') ↔ (lab = lab' ∧ sym = sym') :=
-by {
-  constructor
-  swap
-  · intro ⟨heql, heqs⟩
-    cases heql
-    cases heqs
-    rfl
-  intro heq
-  simp [Machine.get_index] at heq
-  obtain ⟨sym, hsym⟩ := sym
-  obtain ⟨sym', hsym'⟩ := sym'
-  obtain ⟨lab, hlab⟩ := lab
-  obtain ⟨lab', hlab'⟩ := lab'
-  simp_all
-  suffices sym = sym' by {
-    cases this
-    simp_all
-    refine Nat.eq_of_mul_eq_mul_right ?h heq
-    exact Nat.zero_lt_succ s
-  }
-  calc sym
-    _ = (lab * (s + 1) + sym) % (s + 1) := (Nat.mul_add_mod_of_lt hsym).symm
-    _ = (lab' * (s + 1) + sym') % (s + 1) := by rw [heq]
-    _ = sym' := Nat.mul_add_mod_of_lt hsym'
-}
+    (M.get_index lab sym = M.get_index lab' sym') ↔ (lab = lab' ∧ sym = sym') := by
+  refine ⟨fun heq => ?_, fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ rfl⟩
+  have hval : lab.val * (s + 1) + sym.val = lab'.val * (s + 1) + sym'.val := congrArg Fin.val heq
+  have hsym : sym = sym' := Fin.ext <| by
+    have := congrArg (· % (s + 1)) hval
+    rwa [Nat.mul_add_mod_of_lt sym.isLt, Nat.mul_add_mod_of_lt sym'.isLt] at this
+  subst hsym
+  exact ⟨Fin.ext (Nat.eq_of_mul_eq_mul_right (Nat.zero_lt_succ s) (Nat.add_right_cancel hval)), rfl⟩
 
 @[simp]
 lemma Machine.get_index.size_only_embed {M M': Machine l s} {lab lab': Label l} {sym sym': Symbol s}:
-  ((M.get_index lab sym).val = (M'.get_index lab' sym').val) ↔ (lab = lab' ∧ sym = sym') :=
-by {
-  rw [
-    Machine.get_index.size_only (M':=M) (M:=M') (lab:=lab') (sym:=sym'),
-    ← Machine.get_index.embed (M:=M)
-  ]
+    ((M.get_index lab sym).val = (M'.get_index lab' sym').val) ↔ (lab = lab' ∧ sym = sym') := by
+  rw [Machine.get_index.size_only (M':=M) (M:=M') (lab:=lab') (sym:=sym'),
+    ← Machine.get_index.embed (M:=M)]
   exact Fin.val_inj
-}
 
 def Machine.get_lab_sym (M: Machine l s) (idx: Fin M.vals.size): Label l × Symbol s :=
-  (⟨idx / (s + 1), by {
-    obtain ⟨idx, hid⟩ := idx
-    obtain ⟨C, hC⟩ := M
-    simp at *
-    simp at hid
-    rw [hC] at hid
-    refine (Nat.div_lt_iff_lt_mul ?_).mpr hid
-    exact Nat.zero_lt_succ s
-  }⟩, ⟨idx % (s + 1), by {
-    obtain ⟨idx, hid⟩ := idx
-    obtain ⟨C, hC⟩ := M
-    simp at *
-    simp at hid
-    rw [hC] at hid
-    apply Nat.mod_lt idx
-    exact Nat.zero_lt_succ s
-  }⟩)
+  (⟨idx.val / (s + 1), (Nat.div_lt_iff_lt_mul (Nat.zero_lt_succ s)).mpr (M.wf ▸ idx.isLt)⟩,
+   ⟨idx.val % (s + 1), Nat.mod_lt _ (Nat.zero_lt_succ s)⟩)
 
 @[simp]
 lemma Machine.get_lab_sym.size_only {M M': Machine l s} {idx: Fin M.vals.size}:
-  M.get_lab_sym idx = M'.get_lab_sym ⟨idx.val, by {
-    obtain ⟨idx, hi⟩ := idx
-    simp
-    rw [M'.wf]
-    rw [M.wf] at hi
-    trivial
-  }⟩ := by rfl
+  M.get_lab_sym idx = M'.get_lab_sym ⟨idx.val, M'.wf.symm ▸ M.wf ▸ idx.isLt⟩ := rfl
 
 @[simp]
 lemma Machine.get_lab_sym_get_index {M: Machine l s} {lab: Label l} {sym: Symbol s}:
-  (M.get_lab_sym <| M.get_index lab sym) = (lab, sym) :=
-by {
-  obtain ⟨lab, hlab⟩ := lab
-  obtain ⟨sym, hsym⟩ := sym
-  simp [Machine.get_lab_sym, Machine.get_index]
-  constructor
-  · rw [
-      Nat.add_comm,
-      Nat.add_mul_div_right sym lab (Nat.zero_lt_succ s)
-    ]
-    simp
-    exact hsym
-  · exact hsym
-}
+    (M.get_lab_sym <| M.get_index lab sym) = (lab, sym) :=
+  Prod.ext
+    (Fin.ext (by
+      change (lab.val * (s + 1) + sym.val) / (s + 1) = lab.val
+      rw [Nat.add_comm, Nat.add_mul_div_right _ _ (Nat.zero_lt_succ s), Nat.div_eq_of_lt sym.isLt, Nat.zero_add]))
+    (Fin.ext (Nat.mul_add_mod_of_lt sym.isLt))
 
 @[simp, grind .]
 lemma Machine.get_index_get_lab_sym {M: Machine l s} {idx: Fin M.vals.size}:
-  let (lab, sym) := M.get_lab_sym idx
-  M.get_index lab sym = idx :=
-by {
-  obtain ⟨idx, hidx⟩ := idx
-  simp [Machine.get_index, Machine.get_lab_sym]
-  exact Nat.div_add_mod' idx (s + 1)
-}
+    let (lab, sym) := M.get_lab_sym idx
+    M.get_index lab sym = idx :=
+  Fin.ext (Nat.div_add_mod' idx.val (s + 1))
 
 def Machine.get (M: Machine l s) (lab: Label l) (sym: Symbol s): Stmt l s :=
   M.vals[M.get_index lab sym]
 
 def Machine.map (M: Machine l s) (f: Fin M.vals.size → Stmt l s → Stmt l s): Machine l s :=
-  {
-    vals := M.vals.mapFinIdx (fun i a hi ↦ f ⟨i, hi⟩ a),
-    wf := by {
-      rw [← M.wf]
-      exact Array.size_mapFinIdx
-    }
-  }
+  { vals := M.vals.mapFinIdx (fun i a hi ↦ f ⟨i, hi⟩ a),
+    wf := Array.size_mapFinIdx.trans M.wf }
 
 @[simp]
 lemma Machine.map_get {M: Machine l s} {f: Fin M.vals.size → Stmt l s → Stmt l s} {lab: Label l} {sym: Symbol s}:
@@ -153,7 +81,7 @@ lemma Machine.map_get {M: Machine l s} {f: Fin M.vals.size → Stmt l s → Stmt
 
 def Machine.map' (M: Machine l s) (f: Label l → Symbol s → Stmt l s → Stmt l s): Machine l s :=
   M.map <| λ idx ↦
-    let (lab, sym) := M.get_lab_sym ⟨idx, by grind⟩
+    let (lab, sym) := M.get_lab_sym idx
     f lab sym
 
 @[simp]
@@ -162,31 +90,19 @@ lemma Machine.map'_get {M: Machine l s} {f: Label l → Symbol s → Stmt l s �
 
 def Machine.update_with (M: Machine l s) (lab: Label l) (sym: Symbol s) (S: Stmt l s) : Machine l s := {
   vals := M.vals.set (M.get_index lab sym) S,
-  wf := by {
-    simp
-    exact M.wf
-  }
+  wf := by simp [M.wf]
 }
 
 @[simp]
 lemma Machine.update_with.get {M: Machine l s} {lab lab': Label l} {sym sym': Symbol s} {S: Stmt l s}:
-  (M.update_with lab sym S).get lab' sym' = if lab = lab' ∧ sym = sym' then S else M.get lab' sym'
-  :=
-by {
-  obtain ⟨vals, hV⟩ := M
-  simp [Machine.update_with, Machine.get]
-  simp [Array.set]
-  rw [List.getElem_set]
-  simp
-  split
-  · rfl
-  simp_all only [not_and]
+    (M.update_with lab sym S).get lab' sym' = if lab = lab' ∧ sym = sym' then S else M.get lab' sym' := by
+  simp only [Machine.update_with, Machine.get, Fin.getElem_fin, Array.getElem_set,
+    Machine.get_index.size_only_embed]
   rfl
-}
 
 @[simp]
 lemma Machine.update_with.get_eq {M: Machine l s} {lab: Label l} {sym: Symbol s} {S: Stmt l s} :
-  (M.update_with lab sym S).get lab sym = S := by simp [Machine.update_with, Machine.get, Machine.get_index]
+  (M.update_with lab sym S).get lab sym = S := by simp [Machine.update_with.get]
 
 structure Config (l s : ℕ) where
   state : Label l
@@ -254,59 +170,24 @@ instance : TM.Model (Machine l s) where
   step_zero_iff M C := by
     cases h : M.get C.state C.tape.head <;> simp
 
-instance Stmt.fintype: Fintype $ Stmt l s := by {
-  suffices equiv: Option (Symbol s × Turing.Dir × Label l) ≃ Stmt l s by {
-    have hOfin : Fintype $ Option (Symbol s × Turing.Dir × Label l) := by {
-      suffices Fintype $ (Symbol s × Turing.Dir × Label l) from fintypeOfOption
-      exact instFintypeProd (Symbol s) (Turing.Dir × Label l)
-    }
-    apply Fintype.ofEquiv (Option (Symbol s × Turing.Dir × Label l)) equiv
+instance Stmt.fintype: Fintype $ Stmt l s :=
+  Fintype.ofEquiv (Option (Symbol s × Turing.Dir × Label l)) {
+    toFun := fun | .none => .halt | .some (s, d, l) => .next s d l
+    invFun := fun | .halt => .none | .next s d l => .some (s, d, l)
+    left_inv := fun v => by cases v <;> rfl
+    right_inv := fun v => by cases v <;> rfl
   }
-  exact {
-    toFun := λ o ↦ match o with
-    | .none => .halt
-    | .some (s, d, l) => .next s d l,
-    invFun := λ s ↦ match s with
-    | .halt => .none
-    | .next s d l => .some (s, d, l),
-    left_inv := by {
-      unfold Function.LeftInverse
-      intro v
-      cases v <;> simp
-    }
-    right_inv := by {
-      simp [Function.LeftInverse, Function.RightInverse]
-      intro v
-      cases v <;> simp
-    }
-  }
-}
 
-instance Machine.finite: Fintype $ Machine l s := by {
-  classical
+instance Machine.finite: Fintype $ Machine l s :=
   let n := (l + 1) * (s + 1)
-  let e : Machine l s ≃ (Fin n → Stmt l s) := {
-    toFun := fun M i => M.vals[Fin.cast (by simpa [n] using M.wf.symm) i]
-    invFun := fun f => {
-      vals := Array.ofFn f
-      wf := by simp [n]
-    }
-    left_inv := by
-      intro M
-      cases M with
-      | mk vals wf =>
-        simp [n]
-        apply Array.ext
-        · simpa [n] using wf.symm
-        · intro i hi1 hi2
-          simp
-    right_inv := by
-      intro f
-      funext i
-      simp [n]
+  Fintype.ofEquiv (Fin n → Stmt l s) {
+    toFun := fun f => ⟨Array.ofFn f, Array.size_ofFn⟩
+    invFun := fun M i => M.vals[i.val]'(M.wf.symm ▸ i.isLt)
+    left_inv := fun f => funext fun i => by simp
+    right_inv := fun ⟨vals, wf⟩ => by
+      simp only [Machine.mk.injEq]
+      exact Array.ext (Array.size_ofFn.trans wf.symm) fun i _ _ => by simp
   }
-  exact Fintype.ofEquiv (Fin n → Stmt l s) e.symm
-}
 
 instance Machine.decEq: DecidableEq (Machine l s) :=
   -- NB: tactic-free so that `decide` can kernel-reduce this instance.
@@ -315,27 +196,18 @@ instance Machine.decEq: DecidableEq (Machine l s) :=
       (by cases A; cases B; simp)
 
 @[ext]
-lemma Machine.ext {M M': Machine l s}: (∀ lab sym, M.get lab sym = M'.get lab sym) → M = M' := by {
-  obtain ⟨C, hC⟩ := M
-  obtain ⟨C', hC'⟩ := M'
-  simp [Machine.get]
-  intro hCC'
-  ext i hi hi'
-  · rw [hC, hC']
-  let Mi : Machine l s := ⟨C, hC⟩
-  let Mi' : Machine l s := ⟨C', hC'⟩
-  let idx : Fin C.size := ⟨i, hi⟩
-  let ls := Mi.get_lab_sym idx
-  have hls : Mi'.get_lab_sym ⟨i, hi'⟩ = ls := by
-    simpa [Mi, Mi', idx, ls] using (Machine.get_lab_sym.size_only (M:=Mi) (M':=Mi') (idx:=idx)).symm
-  have hEq := hCC' ls.1 ls.2
-  have hidx : Mi.get_index ls.1 ls.2 = idx := by
-    simpa [ls] using (Machine.get_index_get_lab_sym (M:=Mi) (idx:=idx))
-  have hidx' : Mi'.get_index ls.1 ls.2 = ⟨i, hi'⟩ := by
-    have := (Machine.get_index_get_lab_sym (M:=Mi') (idx:=⟨i, hi'⟩))
-    simpa [hls, ls] using this
-  simpa [Machine.get, Mi, Mi', idx, hidx, hidx'] using hEq
-}
+lemma Machine.ext {M M': Machine l s} (h : ∀ lab sym, M.get lab sym = M'.get lab sym) : M = M' := by
+  cases M with | mk C hC =>
+  cases M' with | mk C' hC' =>
+  congr 1
+  refine Array.ext (hC.trans hC'.symm) fun i hi hi' => ?_
+  let ls := (Machine.mk C hC).get_lab_sym ⟨i, hi⟩
+  have hEq := h ls.1 ls.2
+  have h1 : (Machine.mk C hC).get_index ls.1 ls.2 = ⟨i, hi⟩ :=
+    Machine.get_index_get_lab_sym (M := ⟨C, hC⟩) (idx := ⟨i, hi⟩)
+  have h2 : (Machine.mk C' hC').get_index ls.1 ls.2 = ⟨i, hi'⟩ :=
+    Fin.ext (show ((Machine.mk C hC).get_index ls.1 ls.2).val = i from congrArg Fin.val h1)
+  simpa only [Machine.get, h1, h2, Fin.getElem_fin] using hEq
 
 instance Config.inhabited : Inhabited (Config l s) := ⟨⟨default, default⟩⟩
 

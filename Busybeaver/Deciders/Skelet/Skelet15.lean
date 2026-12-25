@@ -22,39 +22,18 @@ composition maps the start state `A` to `E`, so the blank-tape run of Skelet #15
 is halting-equivalent to Skelet #26 started in state `E`, which does not halt by
 `Deciders.Skelet.Skelet26.nonHalting_E`. -/
 theorem nonHalting : ¬ M.halts init := by
-  have e0 : (M, (⟨(0 : Label 4), default⟩ : Config 4 1)) =H
-            (M.symm, (⟨(0 : Label 4), default⟩ : Config 4 1)) :=
-    Machine.symm.equiv
-  have e1 : (M.symm, (⟨(0 : Label 4), default⟩ : Config 4 1)) =H
-            (M.symm.perm 1 2,
-              (⟨Machine.swap (1 : Label 4) 2 0, default⟩ : Config 4 1)) :=
-    Machine.perm.equiv
-  have e2 : (M.symm.perm 1 2,
-              (⟨Machine.swap (1 : Label 4) 2 0, default⟩ : Config 4 1)) =H
-            ((M.symm.perm 1 2).perm 3 1,
-              (⟨Machine.swap (3 : Label 4) 1 (Machine.swap 1 2 0), default⟩ : Config 4 1)) :=
-    Machine.perm.equiv
-  have e3 : ((M.symm.perm 1 2).perm 3 1,
-              (⟨Machine.swap (3 : Label 4) 1 (Machine.swap 1 2 0), default⟩ : Config 4 1)) =H
-            (((M.symm.perm 1 2).perm 3 1).perm 4 3,
-              (⟨Machine.swap (4 : Label 4) 3 (Machine.swap 3 1 (Machine.swap 1 2 0)), default⟩
-                : Config 4 1)) :=
-    Machine.perm.equiv
-  have e4 : (((M.symm.perm 1 2).perm 3 1).perm 4 3,
-              (⟨Machine.swap (4 : Label 4) 3 (Machine.swap 3 1 (Machine.swap 1 2 0)), default⟩
-                : Config 4 1)) =H
-            ((((M.symm.perm 1 2).perm 3 1).perm 4 3).perm 0 4,
-              (⟨Machine.swap (0 : Label 4) 4 (Machine.swap 4 3 (Machine.swap 3 1 (Machine.swap 1 2 0))),
-                  default⟩ : Config 4 1)) :=
-    Machine.perm.equiv
+  have E : (M, (⟨(0 : Label 4), default⟩ : Config 4 1)) =H
+      (((((M.symm).perm 1 2).perm 3 1).perm 4 3).perm 0 4,
+        (⟨Machine.swap (0 : Label 4) 4 (Machine.swap 4 3 (Machine.swap 3 1 (Machine.swap 1 2 0))),
+          default⟩ : Config 4 1)) :=
+    ((((Machine.symm.equiv.trans Machine.perm.equiv).trans Machine.perm.equiv).trans
+      Machine.perm.equiv).trans Machine.perm.equiv)
   have hfin : ((((M.symm).perm 1 2).perm 3 1).perm 4 3).perm 0 4
-      = Deciders.Skelet.Skelet26.M := by decide
+      = Deciders.Skelet.Skelet26.M := by decide +kernel
   have hstate : Machine.swap (0 : Label 4) 4 (Machine.swap 4 3 (Machine.swap 3 1 (Machine.swap 1 2 0)))
-      = (4 : Label 4) := by decide
-  have E := ((((e0.trans e1).trans e2).trans e3).trans e4)
+      = (4 : Label 4) := rfl
   rw [hfin, hstate] at E
-  intro hhalt
-  exact Deciders.Skelet.Skelet26.nonHalting_E (E.mp hhalt)
+  exact fun hhalt => Deciders.Skelet.Skelet26.nonHalting_E (E.mp hhalt)
 
 
 end Deciders.Skelet.Skelet15

@@ -24,23 +24,25 @@ private def Machine.halting_trans_impl (M: Machine l s): Finset <| Label l × Sy
       | .next _ _ _ => .none
 
 @[csimp]
-lemma Machine.halting_trans.impl : @Machine.halting_trans = @Machine.halting_trans_impl :=
-by {
+lemma Machine.halting_trans.impl : @Machine.halting_trans = @Machine.halting_trans_impl := by
   funext l s M
-  ext c
-  simp [Machine.halting_trans, Machine.halting_trans_impl]
+  ext ⟨lab, sym⟩
+  simp only [Machine.halting_trans, Machine.halting_trans_impl, Finset.mem_filter,
+    Finset.mem_univ, true_and, List.mem_toFinset, List.mem_filterMap, List.mem_finRange]
   constructor
   · intro heq
-    obtain ⟨lab, sym⟩ := c
-    use M.get_index lab sym
-    simp [Machine.get] at heq
-    rw [heq]
-    simp
-  · intro ⟨a, ha⟩
-    split at ha
-    · grind [Machine.get, Machine.get_index_get_lab_sym]
-    · cases ha
-}
+    refine ⟨M.get_index lab sym, ?_⟩
+    simp only [Machine.get] at heq
+    simp [heq]
+  · rintro ⟨a, ha⟩
+    cases hval : M.vals[a] with
+    | halt =>
+      simp only [hval, Option.some.injEq] at ha
+      have hidx : M.get_index lab sym = a := by
+        have := Machine.get_index_get_lab_sym (M := M) (idx := a)
+        rwa [ha] at this
+      simp only [Machine.get, hidx, hval]
+    | next _ _ _ => simp [hval] at ha
 
 @[simp]
 lemma Machine.halting_trans.mem_iff {M: Machine l s}: (lab, sym) ∈ M.halting_trans ↔ M.get lab sym = .halt :=

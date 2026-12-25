@@ -86,9 +86,8 @@ lemma Base_embanked {k : ℕ} (hk : k ≠ 0) {s1 : S17} (HB : BaseS k s1) :
     obtain ⟨I1, _⟩ := toN_zero_shape (by rwa [toN_def] at htn)
     rw [toS_def, I1]
     have hh : (List.replicate xs.length false).headD false = false := by
-      cases h : xs.length <;> simp [List.replicate_succ]
-    rw [hh]
-    decide
+      cases xs.length <;> rfl
+    rw [hh]; rfl
   have hpow2k : 0 < 2 ^ (k * 2) := Nat.two_pow_pos _
   have hpow2k1 : 0 < 2 ^ (k * 2 + 1) := Nat.two_pow_pos _
   have hpow2ks : (2:ℕ) ^ (k * 2 + 1) = 2 ^ (k * 2) + 2 ^ (k * 2) := two_pow_succ' _
@@ -96,24 +95,20 @@ lemma Base_embanked {k : ℕ} (hk : k ≠ 0) {s1 : S17} (HB : BaseS k s1) :
     conv_lhs => rw [show k * 2 = (k * 2 - 1) + 1 by omega]
     exact two_pow_succ' _
   have ha1 : ai 0 (1, xs) = 2 ^ (k * 2) := by
-    rw [ha 0, ite_eq_left (by omega)]
-    norm_num
+    rw [ha 0, ite_eq_left (by omega), Nat.sub_zero]
   have ha2 : ai 1 (1, xs) = 2 ^ (k * 2 - 1) := by
     rw [ha 1, ite_eq_left (by omega)]
   have htl : toL (1, xs) = k * 2 + 1 := by rw [toL_def, hal]
   obtain ⟨s6, s_1, h_1, s_2, h_2, Hwemb⟩ := weakly_embanked_precond hwf1 hts htn
-    (by omega) (by exact ⟨0, rfl⟩) (by rw [htl]; omega)
-    (by rw [ha1, htl]
-        simp only [show k * 2 + 1 - 1 = k * 2 by omega]
-        omega)
+    (by omega) ⟨0, rfl⟩ (by rw [htl]; omega)
+    (by rw [ha1, htl, Nat.add_sub_cancel]; omega)
   obtain ⟨-, -, -, -, -, -, -, -, -, -, n34, n56, n3e, n4e, n5e, n6e, a60, a6⟩ :=
     weaklyEmbanked_fields Hwemb
   rw [htl] at n3e n4e n5e n6e a60
   rw [ha1] at n5e n6e
   rw [ha2] at a60
-  simp only [show (1:ℕ) / 2 = 0 by omega, Nat.add_zero,
-    show k * 2 + 1 - 1 = k * 2 by omega, show k * 2 + 1 - 2 = k * 2 - 1 by omega]
-    at n3e n4e n5e n6e a60
+  simp only [show (1:ℕ) / 2 = 0 from rfl, Nat.add_zero, Nat.add_sub_cancel,
+    show k * 2 + 1 - 2 = k * 2 - 1 by omega] at n3e n4e n5e n6e a60
   -- counter values
   have hs_1 : s_1 = 2 ^ (k * 2 + 1) - 1 := by omega
   have hh_1 : h_1 = 2 ^ (k * 2) - 1 := by omega
@@ -121,73 +116,68 @@ lemma Base_embanked {k : ℕ} (hk : k ≠ 0) {s1 : S17} (HB : BaseS k s1) :
   have hh_2 : h_2 = 2 ^ (k * 2) := by omega
   -- evaluate a60's divpow2r terms
   have e50 : divpow2r (2 ^ (k * 2 + 1)) 0 = 2 ^ (k * 2) := by
-    have := divpow2r_pow2 0 (k * 2 + 1) (by omega)
-    simpa [show k * 2 + 1 - (0 + 1) = k * 2 by omega] using this
-  have e40 : divpow2r (2 ^ (k * 2) - 1) 0 = 2 ^ (k * 2 - 1) := by
-    have := divpow2r_pow2sub1 0 (k * 2) (by omega)
-    simpa [show k * 2 - (0 + 1) = k * 2 - 1 by omega] using this
+    simpa [Nat.add_sub_cancel] using divpow2r_pow2 0 (k * 2 + 1) (by omega)
+  have e40 : divpow2r (2 ^ (k * 2) - 1) 0 = 2 ^ (k * 2 - 1) :=
+    divpow2r_pow2sub1 0 (k * 2) (by omega)
   have e31 : divpow2r (2 ^ (k * 2 + 1) - 1) 1 = 2 ^ (k * 2 - 1) := by
-    have := divpow2r_pow2sub1 1 (k * 2 + 1) (by omega)
-    simpa [show k * 2 + 1 - (1 + 1) = k * 2 - 1 by omega] using this
+    simpa [show k * 2 + 1 - 2 = k * 2 - 1 by omega] using divpow2r_pow2sub1 1 (k * 2 + 1) (by omega)
   rw [hs_1, hh_1, hs_2, e50, e40, e31] at a60
   have ha60 : s6.1 = 2 ^ (k * 2) + 1 := by omega
   -- promote to embanked
   obtain ⟨s7, Hemb⟩ := embanked_precond Hwemb (by omega)
-  obtain ⟨a70, a7, hwf7, hs7s, hs7n, hleq⟩ := embanked_fields Hemb
-  rw [htl] at a70 a7
-  rw [hs7n, hs_1, hh_1, hs_2, hh_2] at a70
-  simp only [show k * 2 + 1 - 2 = k * 2 - 1 by omega] at a70
-  -- `Add2 (k*2+1)`
+  obtain ⟨a70, a7, -, -, hs7n, -⟩ := embanked_fields Hemb
+  rw [htl, hs7n, hs_1, hh_1, hs_2, hh_2, show k * 2 + 1 - 2 = k * 2 - 1 by omega] at a70
+  rw [htl, Nat.add_sub_cancel] at a7
+  -- `Add2 (k*2+1)` (clear unrelated hypotheses so `omega` works on minimal context)
   have HAdd : Add2 (k * 2 + 1) (1, xs) s7 := by
+    clear hxs_ne hlast hxs_eq hdl_len hnz hev hwf1 htn hts Hwemb n34 n56 n3e n4e n5e n6e a60 a6
+      ha60 Hemb hs7n ha1 htl hal HB
     refine Add2.intro _ _ _ fun j => ?_
     match j with
     | 0 =>
         simp only [ai']
         rw [ite_eq_right (by omega : ¬(0:ℕ) = k * 2 + 1)]
         rw [e50, e40, e31, ha2] at a70
+        clear a7 ha e50 e40 e31 ha2
         omega
     | (j + 1) =>
+        clear a70 ha2 e50 e40 e31 hpow2k hpow2k1 hpow2ks hpow2km
         simp only [ai']
         have haj := a7 j
         rw [hs_1, hh_1, hs_2, hh_2, ha (j + 2)] at haj
         rw [ha j]
-        simp only [show k * 2 + 1 - 1 = k * 2 by omega] at haj
+        clear a7 ha hs_1 hh_1 hs_2 hh_2
         rcases Nat.lt_trichotomy (j + 1) (k * 2) with hr | hr | hr
         · have d1 : divpow2r (2 ^ (k * 2 + 1)) (j + 1) = 2 ^ (k * 2 - j - 1) := by
-            have := divpow2r_pow2 (j + 1) (k * 2 + 1) (by omega)
-            simpa [show k * 2 + 1 - (j + 1 + 1) = k * 2 - j - 1 by omega] using this
+            simpa [show k * 2 + 1 - (j + 1 + 1) = k * 2 - j - 1 by omega] using
+              divpow2r_pow2 (j + 1) (k * 2 + 1) (by omega)
           have d2 : divpow2r (2 ^ (k * 2)) j = 2 ^ (k * 2 - j - 1) := by
-            have := divpow2r_pow2 j (k * 2) (by omega)
-            simpa [show k * 2 - (j + 1) = k * 2 - j - 1 by omega] using this
+            simpa [show k * 2 - (j + 1) = k * 2 - j - 1 by omega] using
+              divpow2r_pow2 j (k * 2) (by omega)
           have d3 : divpow2r (2 ^ (k * 2) - 1) (j + 1) = 2 ^ (k * 2 - j - 2) := by
-            have := divpow2r_pow2sub1 (j + 1) (k * 2) (by omega)
-            simpa [show k * 2 - (j + 1 + 1) = k * 2 - j - 2 by omega] using this
+            simpa [show k * 2 - (j + 1 + 1) = k * 2 - j - 2 by omega] using
+              divpow2r_pow2sub1 (j + 1) (k * 2) (by omega)
           rw [d1, d2, d3] at haj
           rw [ite_eq_left (by omega : j < k * 2), ite_eq_right (by omega : ¬(j + 1 : ℕ) = k * 2 + 1)]
           have hp1 : (2:ℕ) ^ (k * 2 - j) = 2 ^ (k * 2 - j - 1) + 2 ^ (k * 2 - j - 1) := by
-            conv_lhs => rw [show k * 2 - j = (k * 2 - j - 1) + 1 by omega]
-            exact two_pow_succ' _
+            rw [show k * 2 - j = (k * 2 - j - 1) + 1 by omega]; exact two_pow_succ' _
           rcases Nat.lt_trichotomy (j + 2) (k * 2) with hr2 | hr2 | hr2
-          · rw [ite_eq_right (by omega : ¬(j + 2 : ℕ) = k * 2), ite_eq_left (by omega)] at haj
+          · rw [ite_eq_right (by omega : ¬(j + 2 : ℕ) = k * 2), ite_eq_left hr2,
+              show k * 2 - (j + 2) = k * 2 - j - 2 by omega] at haj
             have hp2 : (2:ℕ) ^ (k * 2 - j - 1)
                 = 2 ^ (k * 2 - j - 2) + 2 ^ (k * 2 - j - 2) := by
-              conv_lhs => rw [show k * 2 - j - 1 = (k * 2 - j - 2) + 1 by omega]
-              exact two_pow_succ' _
-            have he : k * 2 - (j + 2) = k * 2 - j - 2 := by omega
-            rw [he] at haj
+              rw [show k * 2 - j - 1 = (k * 2 - j - 2) + 1 by omega]; exact two_pow_succ' _
             omega
-          · rw [ite_eq_left (by omega : (j + 2 : ℕ) = k * 2), ite_eq_right (by omega)] at haj
-            have : k * 2 - j - 2 = 0 := by omega
-            rw [this] at haj
-            have : (2:ℕ) ^ (0:ℕ) = 1 := rfl
+          · rw [ite_eq_left hr2, ite_eq_right (by omega),
+              show k * 2 - j - 2 = 0 by omega, pow_zero] at haj
             omega
           · omega
         · have d1 : divpow2r (2 ^ (k * 2 + 1)) (j + 1) = 1 := by
-            have := divpow2r_pow2 (j + 1) (k * 2 + 1) (by omega)
-            simpa [show k * 2 + 1 - (j + 1 + 1) = 0 by omega] using this
+            simpa [show k * 2 + 1 - (j + 1 + 1) = 0 by omega] using
+              divpow2r_pow2 (j + 1) (k * 2 + 1) (by omega)
           have d2 : divpow2r (2 ^ (k * 2)) j = 1 := by
-            have := divpow2r_pow2 j (k * 2) (by omega)
-            simpa [show k * 2 - (j + 1) = 0 by omega] using this
+            simpa [show k * 2 - (j + 1) = 0 by omega] using
+              divpow2r_pow2 j (k * 2) (by omega)
           have d3 : divpow2r (2 ^ (k * 2) - 1) (j + 1) = 0 :=
             divpow2r_pow2sub1_small (by omega)
           rw [d1, d2, d3, ite_eq_right (by omega : ¬(j + 2 : ℕ) = k * 2),
@@ -199,11 +189,9 @@ lemma Base_embanked {k : ℕ} (hk : k ≠ 0) {s1 : S17} (HB : BaseS k s1) :
         · rcases Nat.lt_trichotomy j (k * 2) with hr2 | hr2 | hr2
           · omega
           · have d1 : divpow2r (2 ^ (k * 2 + 1)) (j + 1) = 1 := by
-              rw [show j + 1 = k * 2 + 1 by omega]
-              exact divpow2r_pow2_1 _
+              rw [hr2]; exact divpow2r_pow2_1 _
             have d2 : divpow2r (2 ^ (k * 2)) j = 1 := by
-              rw [show j = k * 2 by omega]
-              exact divpow2r_pow2_1 _
+              rw [hr2]; exact divpow2r_pow2_1 _
             have d3 : divpow2r (2 ^ (k * 2) - 1) (j + 1) = 0 :=
               divpow2r_pow2sub1_small (by omega)
             rw [d1, d2, d3, ite_eq_right (by omega : ¬(j + 2 : ℕ) = k * 2),
@@ -270,6 +258,111 @@ private lemma paired_add2_indicator (i c : ℕ) :
       = if i ≤ c then 2 else 0 := by
   split_ifs <;> omega
 
+/-- Balance of `ai i` across one paired `h₂`-increment batch (`ctzS m + 1`) and
+its matching `h₁`-decrement batch (`ctzS m`). -/
+private lemma add2s_pair_sum {e1 e2 e3 e4 : S17} {m i : ℕ}
+    (h12 : Add2s (ctzS m + 1) e1 e2) (h34 : Add2s (ctzS m) e3 e4) :
+    ai i e2 + ai i e4 + 2 * (m / 2 ^ i) = ai i e1 + ai i e3 + 2 * ((m + 1) / 2 ^ i) := by
+  have h1 := add2s_inv h12 (i + 1)
+  have h2 := add2s_inv h34 (i + 1)
+  simp only [ai'] at h1 h2
+  have hs := le_ctzS_sum i m
+  have qp := paired_add2_indicator i (ctzS m)
+  omega
+
+/-- Single `h₂`-increment batch step with tracked `toL`, `ai' 0`, and `ai' 1`. -/
+private lemma embanked_inc_step {k m j i0 : ℕ} {e0 e1 : S17}
+    (hj : j < 2 ^ (k * 2) - 1)
+    (ha0 : ai' 0 e1 < 2 ^ (k * 2) * 2 - 1) (ha1 : ai' 1 e1 < 2 ^ (k * 2) * 3)
+    (Heb : EmbankedBatch i0 e0 e1 (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + j))
+    (hi0 : i0 % 2 = 1) (hl : toL e1 = k * 2 + 1) :
+    ∃ e2, EmbankedBatch (ctzS j + 1) e1 e2 (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + (j + 1)) ∧
+      toL e2 = k * 2 + 1 ∧
+      ai' 0 e2 = ai' 0 e1 + (1 - (ctzS j + 1) % 2) * 2 ∧
+      ai' 1 e2 = ai' 1 e1 + (ctzS j + 1) % 2 * 2 := by
+  obtain ⟨e2, hb⟩ := embanked_batch_precond'' (k := k) Heb hl ha0 ha1
+  rw [hi0] at hb
+  have hA : ctzS (2 ^ (k * 2) + j) = ctzS j := ctzS_add hj
+  have Hb : EmbankedBatch (ctzS j + 1) e1 e2
+      (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + (j + 1)) := by
+    have h : EmbankedBatch (ctzS (2 ^ (k * 2) + j) + 1) e1 e2
+        (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + j + 1) := hb
+    rwa [hA, Nat.add_assoc] at h
+  obtain ⟨Ha0, Ha1⟩ := embanked_batch_a0_a1 Hb
+  exact ⟨e2, Hb, by rw [← embanked_batch_len Hb, hl], Ha0, Ha1⟩
+
+/-- Single `h₁`-decrement batch step with tracked `toL`, `ai' 0`, and `ai' 1`. -/
+private lemma embanked_dec_step {k j m i0 : ℕ} {e0 e1 : S17}
+    (hk0 : 0 < k * 2) (hj : j < 2 ^ (k * 2) - 1)
+    (ha0 : ai' 0 e1 < 2 ^ (k * 2) * 2 - 1) (ha1 : ai' 1 e1 < 2 ^ (k * 2) * 3)
+    (Heb : EmbankedBatch i0 e0 e1 (2 ^ (k * 2) - 1 - j) (2 ^ (k * 2) + m))
+    (hi0 : i0 % 2 = 0) (hl : toL e1 = k * 2 + 1) :
+    ∃ e2, EmbankedBatch (ctzS j) e1 e2 (2 ^ (k * 2) - 1 - (j + 1)) (2 ^ (k * 2) + m) ∧
+      toL e2 = k * 2 + 1 ∧
+      ai' 0 e2 = ai' 0 e1 + (1 - ctzS j % 2) * 2 ∧
+      ai' 1 e2 = ai' 1 e1 + ctzS j % 2 * 2 := by
+  obtain ⟨e2, hb⟩ := embanked_batch_precond'' (k := k) Heb hl ha0 ha1
+  rw [hi0] at hb
+  have hS : ctzS (2 ^ (k * 2) - 1 - j - 1) = ctzS j := by
+    rw [show 2 ^ (k * 2) - 1 - j - 1 = 2 ^ (k * 2) - j - 2 by omega]
+    exact ctzS_sub hk0 hj
+  have Hb : EmbankedBatch (ctzS j) e1 e2
+      (2 ^ (k * 2) - 1 - (j + 1)) (2 ^ (k * 2) + m) := by
+    have h : EmbankedBatch (ctzS (2 ^ (k * 2) - 1 - j - 1)) e1 e2
+        (2 ^ (k * 2) - 1 - j - 1) (2 ^ (k * 2) + m) := hb
+    rw [hS, show 2 ^ (k * 2) - 1 - j - 1 = 2 ^ (k * 2) - 1 - (j + 1) by omega] at h
+    exact h
+  obtain ⟨Ha0, Ha1⟩ := embanked_batch_a0_a1 Hb
+  exact ⟨e2, Hb, by rw [← embanked_batch_len Hb, hl], Ha0, Ha1⟩
+
+private lemma embanked_inc_even {k m j i0 : ℕ} {e0 e1 : S17}
+    (hj : j < 2 ^ (k * 2) - 1) (hc : ctzS j % 2 = 0)
+    (ha0 : ai' 0 e1 < 2 ^ (k * 2) * 2 - 1) (ha1 : ai' 1 e1 < 2 ^ (k * 2) * 3)
+    (Heb : EmbankedBatch i0 e0 e1 (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + j))
+    (hi0 : i0 % 2 = 1) (hl : toL e1 = k * 2 + 1) :
+    ∃ e2, EmbankedBatch (ctzS j + 1) e1 e2 (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + (j + 1)) ∧
+      (ctzS j + 1) % 2 = 1 ∧ toL e2 = k * 2 + 1 ∧
+      ai' 0 e2 = ai' 0 e1 ∧ ai' 1 e2 = ai' 1 e1 + 2 := by
+  obtain ⟨e2, Hb, hl2, h0, h1⟩ := embanked_inc_step hj ha0 ha1 Heb hi0 hl
+  have hp : (ctzS j + 1) % 2 = 1 := by omega
+  rw [hp] at h0 h1
+  exact ⟨e2, Hb, hp, hl2, by omega, by omega⟩
+
+private lemma embanked_inc_odd {k m j i0 : ℕ} {e0 e1 : S17}
+    (hj : j < 2 ^ (k * 2) - 1) (hc : ctzS j % 2 = 1)
+    (ha0 : ai' 0 e1 < 2 ^ (k * 2) * 2 - 1) (ha1 : ai' 1 e1 < 2 ^ (k * 2) * 3)
+    (Heb : EmbankedBatch i0 e0 e1 (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + j))
+    (hi0 : i0 % 2 = 1) (hl : toL e1 = k * 2 + 1) :
+    ∃ e2, EmbankedBatch (ctzS j + 1) e1 e2 (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + (j + 1)) ∧
+      (ctzS j + 1) % 2 = 0 ∧ toL e2 = k * 2 + 1 ∧
+      ai' 0 e2 = ai' 0 e1 + 2 ∧ ai' 1 e2 = ai' 1 e1 := by
+  obtain ⟨e2, Hb, hl2, h0, h1⟩ := embanked_inc_step hj ha0 ha1 Heb hi0 hl
+  have hp : (ctzS j + 1) % 2 = 0 := by omega
+  rw [hp] at h0 h1
+  exact ⟨e2, Hb, hp, hl2, by omega, by omega⟩
+
+private lemma embanked_dec_even {k j m i0 : ℕ} {e0 e1 : S17}
+    (hk0 : 0 < k * 2) (hj : j < 2 ^ (k * 2) - 1) (hc : ctzS j % 2 = 0)
+    (ha0 : ai' 0 e1 < 2 ^ (k * 2) * 2 - 1) (ha1 : ai' 1 e1 < 2 ^ (k * 2) * 3)
+    (Heb : EmbankedBatch i0 e0 e1 (2 ^ (k * 2) - 1 - j) (2 ^ (k * 2) + m))
+    (hi0 : i0 % 2 = 0) (hl : toL e1 = k * 2 + 1) :
+    ∃ e2, EmbankedBatch (ctzS j) e1 e2 (2 ^ (k * 2) - 1 - (j + 1)) (2 ^ (k * 2) + m) ∧
+      toL e2 = k * 2 + 1 ∧ ai' 0 e2 = ai' 0 e1 + 2 ∧ ai' 1 e2 = ai' 1 e1 := by
+  obtain ⟨e2, Hb, hl2, h0, h1⟩ := embanked_dec_step hk0 hj ha0 ha1 Heb hi0 hl
+  rw [hc] at h0 h1
+  exact ⟨e2, Hb, hl2, by omega, by omega⟩
+
+private lemma embanked_dec_odd {k j m i0 : ℕ} {e0 e1 : S17}
+    (hk0 : 0 < k * 2) (hj : j < 2 ^ (k * 2) - 1) (hc : ctzS j % 2 = 1)
+    (ha0 : ai' 0 e1 < 2 ^ (k * 2) * 2 - 1) (ha1 : ai' 1 e1 < 2 ^ (k * 2) * 3)
+    (Heb : EmbankedBatch i0 e0 e1 (2 ^ (k * 2) - 1 - j) (2 ^ (k * 2) + m))
+    (hi0 : i0 % 2 = 0) (hl : toL e1 = k * 2 + 1) :
+    ∃ e2, EmbankedBatch (ctzS j) e1 e2 (2 ^ (k * 2) - 1 - (j + 1)) (2 ^ (k * 2) + m) ∧
+      toL e2 = k * 2 + 1 ∧ ai' 0 e2 = ai' 0 e1 ∧ ai' 1 e2 = ai' 1 e1 + 2 := by
+  obtain ⟨e2, Hb, hl2, h0, h1⟩ := embanked_dec_step hk0 hj ha0 ha1 Heb hi0 hl
+  rw [hc] at h0 h1
+  exact ⟨e2, Hb, hl2, by omega, by omega⟩
+
 /-- Proposition 4.1, 2-step case (Coq `embanked_4batch`): when
 `ctzS m, ctzS (m+1)` have parities `0, 1`, four batches advance
 `(h₁, h₂) = (2^2k-1-m, 2^2k+m)` to `m+2` with predictable `ai` deltas. -/
@@ -289,92 +382,19 @@ lemma embanked_4batch {k : ℕ} {m i0 : ℕ} {e0 e1 : S17}
       i5 % 2 = 1 ∧ toL e5 = k * 2 + 1 ∧
       ai' 0 e5 = 1 + (m + 2) * 2 ∧ ai' 1 e5 = 2 ^ (k * 2) + 2 + (m + 2) * 2 ∧
       (∀ i, ai i e5 + 2 * (m / 2 ^ i) = ai i e1 + 2 * ((m + 2) / 2 ^ i)) := by
-  have hpk : 0 < 2 ^ (k * 2) := Nat.two_pow_pos _
   have hk0 : 0 < k * 2 := by
-    by_contra h
-    have hz : k * 2 = 0 := by omega
-    rw [hz] at hm
-    simp at hm
-  have hc0a : ctzS (2 ^ (k * 2) + m) = ctzS m := ctzS_add (by omega)
-  have hc1a : ctzS (2 ^ (k * 2) + (m + 1)) = ctzS (m + 1) := ctzS_add (by omega)
-  have hc2a : ctzS (2 ^ (k * 2) - 1 - m - 1) = ctzS m := by
-    rw [show 2 ^ (k * 2) - 1 - m - 1 = 2 ^ (k * 2) - m - 2 by omega]
-    exact ctzS_sub (by omega) (by omega)
-  have hc3a : ctzS (2 ^ (k * 2) - 1 - (m + 1) - 1) = ctzS (m + 1) := by
-    rw [show 2 ^ (k * 2) - 1 - (m + 1) - 1 = 2 ^ (k * 2) - (m + 1) - 2 by omega]
-    exact ctzS_sub (by omega) (by omega)
-  -- step 1
-  obtain ⟨e2, hb2⟩ := embanked_batch_precond'' (k := k) Heb1 hl1
-    (by omega) (by omega)
-  rw [hi0] at hb2
-  have Hb2 : EmbankedBatch (ctzS m + 1) e1 e2
-      (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + (m + 1)) := by
-    have h : EmbankedBatch (ctzS (2 ^ (k * 2) + m) + 1) e1 e2
-        (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + m + 1) := hb2
-    rwa [hc0a] at h
-  have hi2 : (ctzS m + 1) % 2 = 1 := by omega
-  have hl2 : toL e2 = k * 2 + 1 := by rw [← embanked_batch_len Hb2, hl1]
-  obtain ⟨Ha20, Ha21⟩ := embanked_batch_a0_a1 Hb2
-  rw [hi2, ha10] at Ha20
-  rw [hi2, ha11] at Ha21
-  -- step 2
-  obtain ⟨e3, hb3⟩ := embanked_batch_precond'' (k := k) Hb2 hl2
-    (by omega) (by omega)
-  rw [hi2] at hb3
-  have Hb3 : EmbankedBatch (ctzS (m + 1) + 1) e2 e3
-      (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + (m + 2)) := by
-    have h : EmbankedBatch (ctzS (2 ^ (k * 2) + (m + 1)) + 1) e2 e3
-        (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + (m + 1) + 1) := hb3
-    rwa [hc1a] at h
-  have hi3 : (ctzS (m + 1) + 1) % 2 = 0 := by omega
-  have hl3 : toL e3 = k * 2 + 1 := by rw [← embanked_batch_len Hb3, hl2]
-  obtain ⟨Ha30, Ha31⟩ := embanked_batch_a0_a1 Hb3
-  rw [hi3, Ha20] at Ha30
-  rw [hi3, Ha21] at Ha31
-  -- step 3
-  obtain ⟨e4, hb4⟩ := embanked_batch_precond'' (k := k) Hb3 hl3
-    (by omega) (by omega)
-  rw [hi3] at hb4
-  have Hb4 : EmbankedBatch (ctzS m) e3 e4
-      (2 ^ (k * 2) - 1 - (m + 1)) (2 ^ (k * 2) + (m + 2)) := by
-    have h : EmbankedBatch (ctzS (2 ^ (k * 2) - 1 - m - 1)) e3 e4
-        (2 ^ (k * 2) - 1 - m - 1) (2 ^ (k * 2) + (m + 2)) := hb4
-    rw [hc2a] at h
-    simpa [Nat.sub_sub, Nat.add_assoc] using h
-  have hl4 : toL e4 = k * 2 + 1 := by rw [← embanked_batch_len Hb4, hl3]
-  obtain ⟨Ha40, Ha41⟩ := embanked_batch_a0_a1 Hb4
-  rw [hc0, Ha30] at Ha40
-  rw [hc0, Ha31] at Ha41
-  -- step 4
-  obtain ⟨e5, hb5⟩ := embanked_batch_precond'' (k := k) Hb4 hl4
-    (by omega) (by omega)
-  rw [hc0] at hb5
-  have Hb5 : EmbankedBatch (ctzS (m + 1)) e4 e5
-      (2 ^ (k * 2) - 1 - (m + 2)) (2 ^ (k * 2) + (m + 2)) := by
-    have h : EmbankedBatch (ctzS (2 ^ (k * 2) - 1 - (m + 1) - 1)) e4 e5
-        (2 ^ (k * 2) - 1 - (m + 1) - 1) (2 ^ (k * 2) + (m + 2)) := hb5
-    rw [hc3a] at h
-    simpa [Nat.sub_sub, Nat.add_assoc] using h
-  have hl5 : toL e5 = k * 2 + 1 := by rw [← embanked_batch_len Hb5, hl4]
-  obtain ⟨Ha50, Ha51⟩ := embanked_batch_a0_a1 Hb5
-  rw [hc1, Ha40] at Ha50
-  rw [hc1, Ha41] at Ha51
-  -- the ai balance
-  have Ha : ∀ i, ai i e5 + 2 * (m / 2 ^ i) = ai i e1 + 2 * ((m + 2) / 2 ^ i) := by
-    intro i
-    have h2 := add2s_inv (embanked_batch_Add2s Hb2) (i + 1)
-    have h3 := add2s_inv (embanked_batch_Add2s Hb3) (i + 1)
-    have h4 := add2s_inv (embanked_batch_Add2s Hb4) (i + 1)
-    have h5 := add2s_inv (embanked_batch_Add2s Hb5) (i + 1)
-    simp only [ai'] at h2 h3 h4 h5
-    have hs1 := le_ctzS_sum i m
-    have hs2 := le_ctzS_sum i (m + 1)
-    rw [show m + 1 + 1 = m + 2 by omega] at hs2
-    have q0 := paired_add2_indicator i (ctzS m)
-    have q1 := paired_add2_indicator i (ctzS (m + 1))
-    omega
-  exact ⟨e2, _, e3, _, e4, _, e5, _, Hb2, Hb3, Hb4, Hb5, by omega, hl5,
-    by omega, by omega, Ha⟩
+    by_contra h; rw [show k * 2 = 0 by omega] at hm; simp at hm
+  obtain ⟨e2, Hb2, hi2, hl2, Ha20, Ha21⟩ := embanked_inc_even (by omega) hc0 (by omega) (by omega) Heb1 hi0 hl1
+  obtain ⟨e3, Hb3, hi3, hl3, Ha30, Ha31⟩ := embanked_inc_odd (by omega) hc1 (by omega) (by omega) Hb2 hi2 hl2
+  obtain ⟨e4, Hb4, hl4, Ha40, Ha41⟩ := embanked_dec_even hk0 (by omega) hc0 (by omega) (by omega) Hb3 hi3 hl3
+  obtain ⟨e5, Hb5, hl5, Ha50, Ha51⟩ := embanked_dec_odd hk0 (by omega) hc1 (by omega) (by omega) Hb4 hc0 hl4
+  refine ⟨e2, _, e3, _, e4, _, e5, _, Hb2, Hb3, Hb4, Hb5, hc1, hl5, by omega, by omega, fun i => ?_⟩
+  have p0 := add2s_pair_sum (i := i) (embanked_batch_Add2s Hb2) (embanked_batch_Add2s Hb4)
+  have p1 := add2s_pair_sum (i := i) (embanked_batch_Add2s Hb3) (embanked_batch_Add2s Hb5)
+  rw [show m + 1 + 1 = m + 2 by omega] at p1
+  clear Heb1 Hb2 Hb3 Hb4 Hb5 hm hc0 hc1 hi0 hl1 ha10 ha11 hk0 hi2 hi3 hl2 Ha20 Ha21 hl3 Ha30 Ha31
+    hl4 Ha40 Ha41 hl5 Ha50 Ha51
+  omega
 
 /-- Proposition 4.1, 4-step case (Coq `embanked_8batch`): parities
 `0,0,0,1` for `ctzS m … ctzS (m+3)` give eight batches advancing by `m+4`. -/
@@ -399,154 +419,29 @@ lemma embanked_8batch {k : ℕ} {m i0 : ℕ} {e0 e1 : S17}
       i9 % 2 = 1 ∧ toL e9 = k * 2 + 1 ∧
       ai' 0 e9 = 1 + (m + 4) * 2 ∧ ai' 1 e9 = 2 ^ (k * 2) + 2 + (m + 4) * 2 ∧
       (∀ i, ai i e9 + 2 * (m / 2 ^ i) = ai i e1 + 2 * ((m + 4) / 2 ^ i)) := by
-  have hpk : 0 < 2 ^ (k * 2) := Nat.two_pow_pos _
   have hk0 : 0 < k * 2 := by
-    by_contra h
-    have hz : k * 2 = 0 := by omega
-    rw [hz] at hm
-    simp at hm
-  have hA0 : ctzS (2 ^ (k * 2) + m) = ctzS m := ctzS_add (by omega)
-  have hA1 : ctzS (2 ^ (k * 2) + (m + 1)) = ctzS (m + 1) := ctzS_add (by omega)
-  have hA2 : ctzS (2 ^ (k * 2) + (m + 2)) = ctzS (m + 2) := ctzS_add (by omega)
-  have hA3 : ctzS (2 ^ (k * 2) + (m + 3)) = ctzS (m + 3) := ctzS_add (by omega)
-  have hS0 : ctzS (2 ^ (k * 2) - 1 - m - 1) = ctzS m := by
-    rw [show 2 ^ (k * 2) - 1 - m - 1 = 2 ^ (k * 2) - m - 2 by omega]
-    exact ctzS_sub (by omega) (by omega)
-  have hS1 : ctzS (2 ^ (k * 2) - 1 - (m + 1) - 1) = ctzS (m + 1) := by
-    rw [show 2 ^ (k * 2) - 1 - (m + 1) - 1 = 2 ^ (k * 2) - (m + 1) - 2 by omega]
-    exact ctzS_sub (by omega) (by omega)
-  have hS2 : ctzS (2 ^ (k * 2) - 1 - (m + 2) - 1) = ctzS (m + 2) := by
-    rw [show 2 ^ (k * 2) - 1 - (m + 2) - 1 = 2 ^ (k * 2) - (m + 2) - 2 by omega]
-    exact ctzS_sub (by omega) (by omega)
-  have hS3 : ctzS (2 ^ (k * 2) - 1 - (m + 3) - 1) = ctzS (m + 3) := by
-    rw [show 2 ^ (k * 2) - 1 - (m + 3) - 1 = 2 ^ (k * 2) - (m + 3) - 2 by omega]
-    exact ctzS_sub (by omega) (by omega)
-  -- four h₂-increment steps
-  obtain ⟨e2, hb2⟩ := embanked_batch_precond'' (k := k) Heb1 hl1 (by omega) (by omega)
-  rw [hi0] at hb2
-  have Hb2 : EmbankedBatch (ctzS m + 1) e1 e2
-      (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + (m + 1)) := by
-    have h : EmbankedBatch (ctzS (2 ^ (k * 2) + m) + 1) e1 e2
-        (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + m + 1) := hb2
-    rwa [hA0] at h
-  have hi2 : (ctzS m + 1) % 2 = 1 := by omega
-  have hl2 : toL e2 = k * 2 + 1 := by rw [← embanked_batch_len Hb2, hl1]
-  obtain ⟨Ha20, Ha21⟩ := embanked_batch_a0_a1 Hb2
-  rw [hi2, ha10] at Ha20
-  rw [hi2, ha11] at Ha21
-  obtain ⟨e3, hb3⟩ := embanked_batch_precond'' (k := k) Hb2 hl2 (by omega) (by omega)
-  rw [hi2] at hb3
-  have Hb3 : EmbankedBatch (ctzS (m + 1) + 1) e2 e3
-      (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + (m + 2)) := by
-    have h : EmbankedBatch (ctzS (2 ^ (k * 2) + (m + 1)) + 1) e2 e3
-        (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + (m + 1) + 1) := hb3
-    rwa [hA1] at h
-  have hi3 : (ctzS (m + 1) + 1) % 2 = 1 := by omega
-  have hl3 : toL e3 = k * 2 + 1 := by rw [← embanked_batch_len Hb3, hl2]
-  obtain ⟨Ha30, Ha31⟩ := embanked_batch_a0_a1 Hb3
-  rw [hi3, Ha20] at Ha30
-  rw [hi3, Ha21] at Ha31
-  obtain ⟨e4, hb4⟩ := embanked_batch_precond'' (k := k) Hb3 hl3 (by omega) (by omega)
-  rw [hi3] at hb4
-  have Hb4 : EmbankedBatch (ctzS (m + 2) + 1) e3 e4
-      (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + (m + 3)) := by
-    have h : EmbankedBatch (ctzS (2 ^ (k * 2) + (m + 2)) + 1) e3 e4
-        (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + (m + 2) + 1) := hb4
-    rwa [hA2] at h
-  have hi4 : (ctzS (m + 2) + 1) % 2 = 1 := by omega
-  have hl4 : toL e4 = k * 2 + 1 := by rw [← embanked_batch_len Hb4, hl3]
-  obtain ⟨Ha40, Ha41⟩ := embanked_batch_a0_a1 Hb4
-  rw [hi4, Ha30] at Ha40
-  rw [hi4, Ha31] at Ha41
-  obtain ⟨e5, hb5⟩ := embanked_batch_precond'' (k := k) Hb4 hl4 (by omega) (by omega)
-  rw [hi4] at hb5
-  have Hb5 : EmbankedBatch (ctzS (m + 3) + 1) e4 e5
-      (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + (m + 4)) := by
-    have h : EmbankedBatch (ctzS (2 ^ (k * 2) + (m + 3)) + 1) e4 e5
-        (2 ^ (k * 2) - 1 - m) (2 ^ (k * 2) + (m + 3) + 1) := hb5
-    rwa [hA3] at h
-  have hi5 : (ctzS (m + 3) + 1) % 2 = 0 := by omega
-  have hl5 : toL e5 = k * 2 + 1 := by rw [← embanked_batch_len Hb5, hl4]
-  obtain ⟨Ha50, Ha51⟩ := embanked_batch_a0_a1 Hb5
-  rw [hi5, Ha40] at Ha50
-  rw [hi5, Ha41] at Ha51
-  -- four h₁-decrement steps
-  obtain ⟨e6, hb6⟩ := embanked_batch_precond'' (k := k) Hb5 hl5 (by omega) (by omega)
-  rw [hi5] at hb6
-  have Hb6 : EmbankedBatch (ctzS m) e5 e6
-      (2 ^ (k * 2) - 1 - (m + 1)) (2 ^ (k * 2) + (m + 4)) := by
-    have h : EmbankedBatch (ctzS (2 ^ (k * 2) - 1 - m - 1)) e5 e6
-        (2 ^ (k * 2) - 1 - m - 1) (2 ^ (k * 2) + (m + 4)) := hb6
-    rw [hS0] at h
-    simpa [Nat.sub_sub, Nat.add_assoc] using h
-  have hl6 : toL e6 = k * 2 + 1 := by rw [← embanked_batch_len Hb6, hl5]
-  obtain ⟨Ha60, Ha61⟩ := embanked_batch_a0_a1 Hb6
-  rw [hc0, Ha50] at Ha60
-  rw [hc0, Ha51] at Ha61
-  obtain ⟨e7, hb7⟩ := embanked_batch_precond'' (k := k) Hb6 hl6 (by omega) (by omega)
-  rw [hc0] at hb7
-  have Hb7 : EmbankedBatch (ctzS (m + 1)) e6 e7
-      (2 ^ (k * 2) - 1 - (m + 2)) (2 ^ (k * 2) + (m + 4)) := by
-    have h : EmbankedBatch (ctzS (2 ^ (k * 2) - 1 - (m + 1) - 1)) e6 e7
-        (2 ^ (k * 2) - 1 - (m + 1) - 1) (2 ^ (k * 2) + (m + 4)) := hb7
-    rw [hS1] at h
-    simpa [Nat.sub_sub, Nat.add_assoc] using h
-  have hl7 : toL e7 = k * 2 + 1 := by rw [← embanked_batch_len Hb7, hl6]
-  obtain ⟨Ha70, Ha71⟩ := embanked_batch_a0_a1 Hb7
-  rw [hc1, Ha60] at Ha70
-  rw [hc1, Ha61] at Ha71
-  obtain ⟨e8, hb8⟩ := embanked_batch_precond'' (k := k) Hb7 hl7 (by omega) (by omega)
-  rw [hc1] at hb8
-  have Hb8 : EmbankedBatch (ctzS (m + 2)) e7 e8
-      (2 ^ (k * 2) - 1 - (m + 3)) (2 ^ (k * 2) + (m + 4)) := by
-    have h : EmbankedBatch (ctzS (2 ^ (k * 2) - 1 - (m + 2) - 1)) e7 e8
-        (2 ^ (k * 2) - 1 - (m + 2) - 1) (2 ^ (k * 2) + (m + 4)) := hb8
-    rw [hS2] at h
-    simpa [Nat.sub_sub, Nat.add_assoc] using h
-  have hl8 : toL e8 = k * 2 + 1 := by rw [← embanked_batch_len Hb8, hl7]
-  obtain ⟨Ha80, Ha81⟩ := embanked_batch_a0_a1 Hb8
-  rw [hc2, Ha70] at Ha80
-  rw [hc2, Ha71] at Ha81
-  obtain ⟨e9, hb9⟩ := embanked_batch_precond'' (k := k) Hb8 hl8 (by omega) (by omega)
-  rw [hc2] at hb9
-  have Hb9 : EmbankedBatch (ctzS (m + 3)) e8 e9
-      (2 ^ (k * 2) - 1 - (m + 4)) (2 ^ (k * 2) + (m + 4)) := by
-    have h : EmbankedBatch (ctzS (2 ^ (k * 2) - 1 - (m + 3) - 1)) e8 e9
-        (2 ^ (k * 2) - 1 - (m + 3) - 1) (2 ^ (k * 2) + (m + 4)) := hb9
-    rw [hS3] at h
-    simpa [Nat.sub_sub, Nat.add_assoc] using h
-  have hl9 : toL e9 = k * 2 + 1 := by rw [← embanked_batch_len Hb9, hl8]
-  obtain ⟨Ha90, Ha91⟩ := embanked_batch_a0_a1 Hb9
-  rw [hc3, Ha80] at Ha90
-  rw [hc3, Ha81] at Ha91
-  -- the ai balance, paired batch by batch
-  have Ha : ∀ i, ai i e9 + 2 * (m / 2 ^ i) = ai i e1 + 2 * ((m + 4) / 2 ^ i) := by
-    intro i
-    have h2 := add2s_inv (embanked_batch_Add2s Hb2) (i + 1)
-    have h3 := add2s_inv (embanked_batch_Add2s Hb3) (i + 1)
-    have h4 := add2s_inv (embanked_batch_Add2s Hb4) (i + 1)
-    have h5 := add2s_inv (embanked_batch_Add2s Hb5) (i + 1)
-    have h6 := add2s_inv (embanked_batch_Add2s Hb6) (i + 1)
-    have h7 := add2s_inv (embanked_batch_Add2s Hb7) (i + 1)
-    have h8 := add2s_inv (embanked_batch_Add2s Hb8) (i + 1)
-    have h9 := add2s_inv (embanked_batch_Add2s Hb9) (i + 1)
-    simp only [ai'] at h2 h3 h4 h5 h6 h7 h8 h9
-    have hs1 := le_ctzS_sum i m
-    have hs2 := le_ctzS_sum i (m + 1)
-    have hs3 := le_ctzS_sum i (m + 2)
-    have hs4 := le_ctzS_sum i (m + 3)
-    rw [show m + 1 + 1 = m + 2 by omega] at hs2
-    rw [show m + 2 + 1 = m + 3 by omega] at hs3
-    rw [show m + 3 + 1 = m + 4 by omega] at hs4
-    -- pair the batches: (b2,b6) → ctzS m; (b3,b7) → ctzS (m+1); etc.
-    have q0 := paired_add2_indicator i (ctzS m)
-    have q1 := paired_add2_indicator i (ctzS (m + 1))
-    have q2 := paired_add2_indicator i (ctzS (m + 2))
-    have q3 := paired_add2_indicator i (ctzS (m + 3))
-    omega
-  exact ⟨e2, _, e3, _, e4, _, e5, _, e6, _, e7, _, e8, _, e9, _,
-    Hb2, Hb3, Hb4, Hb5, Hb6, Hb7, Hb8, Hb9, by omega, hl9,
-    by omega, by omega, Ha⟩
+    by_contra h; rw [show k * 2 = 0 by omega] at hm; simp at hm
+  obtain ⟨e2, Hb2, hi2, hl2, Ha20, Ha21⟩ := embanked_inc_even (by omega) hc0 (by omega) (by omega) Heb1 hi0 hl1
+  obtain ⟨e3, Hb3, hi3, hl3, Ha30, Ha31⟩ := embanked_inc_even (by omega) hc1 (by omega) (by omega) Hb2 hi2 hl2
+  obtain ⟨e4, Hb4, hi4, hl4, Ha40, Ha41⟩ := embanked_inc_even (by omega) hc2 (by omega) (by omega) Hb3 hi3 hl3
+  obtain ⟨e5, Hb5, hi5, hl5, Ha50, Ha51⟩ := embanked_inc_odd (by omega) hc3 (by omega) (by omega) Hb4 hi4 hl4
+  obtain ⟨e6, Hb6, hl6, Ha60, Ha61⟩ := embanked_dec_even hk0 (by omega) hc0 (by omega) (by omega) Hb5 hi5 hl5
+  obtain ⟨e7, Hb7, hl7, Ha70, Ha71⟩ := embanked_dec_even hk0 (by omega) hc1 (by omega) (by omega) Hb6 hc0 hl6
+  obtain ⟨e8, Hb8, hl8, Ha80, Ha81⟩ := embanked_dec_even hk0 (by omega) hc2 (by omega) (by omega) Hb7 hc1 hl7
+  obtain ⟨e9, Hb9, hl9, Ha90, Ha91⟩ := embanked_dec_odd hk0 (by omega) hc3 (by omega) (by omega) Hb8 hc2 hl8
+  refine ⟨e2, _, e3, _, e4, _, e5, _, e6, _, e7, _, e8, _, e9, _,
+    Hb2, Hb3, Hb4, Hb5, Hb6, Hb7, Hb8, Hb9, hc3, hl9, by omega, by omega, fun i => ?_⟩
+  have p0 := add2s_pair_sum (i := i) (embanked_batch_Add2s Hb2) (embanked_batch_Add2s Hb6)
+  have p1 := add2s_pair_sum (i := i) (embanked_batch_Add2s Hb3) (embanked_batch_Add2s Hb7)
+  have p2 := add2s_pair_sum (i := i) (embanked_batch_Add2s Hb4) (embanked_batch_Add2s Hb8)
+  have p3 := add2s_pair_sum (i := i) (embanked_batch_Add2s Hb5) (embanked_batch_Add2s Hb9)
+  rw [show m + 1 + 1 = m + 2 by omega] at p1
+  rw [show m + 2 + 1 = m + 3 by omega] at p2
+  rw [show m + 3 + 1 = m + 4 by omega] at p3
+  clear Heb1 Hb2 Hb3 Hb4 Hb5 Hb6 Hb7 Hb8 Hb9 hm hc0 hc1 hc2 hc3 hi0 hl1 ha10 ha11 hk0 hi2 hi3 hi4 hi5
+    hl2 Ha20 Ha21 hl3 Ha30 Ha31 hl4 Ha40 Ha41 hl5 Ha50 Ha51 hl6 Ha60 Ha61 hl7 Ha70 Ha71 hl8 Ha80 Ha81
+    hl9 Ha90 Ha91
+  omega
 
 /-! ### `ctzS` parity patterns and the chain structure (Coq lines 5097–5255) -/
 
@@ -939,9 +834,7 @@ lemma E''_Overflow {k : ℕ} (hk : k ≠ 0) {s1 : S17}
     apply divpow2r_small
     have : (2:ℕ) ^ 2 ≤ 2 ^ j := Nat.pow_le_pow_right (by omega) hj
     omega
-  have hdp31 : divpow2r 3 1 = 1 := by
-    unfold divpow2r
-    norm_num
+  have hdp31 : divpow2r 3 1 = 1 := rfl
   have hdp10 : divpow2r 1 0 = 1 := by rw [divpow2r_zero]
   -- `ai 0 s6 = 2^(k*2+2) - 4`
   have ha61' : ai 0 s6 = 2 ^ (k * 2 + 2) - 4 := by
@@ -958,13 +851,14 @@ lemma E''_Overflow {k : ℕ} (hk : k ≠ 0) {s1 : S17}
     simp only [ai'] at h1
     rw [show k * 2 + 1 - 2 = k * 2 - 1 by omega] at h1
     have hpkm : (2:ℕ) ^ (k * 2) = 2 ^ (k * 2 - 1) + 2 ^ (k * 2 - 1) := by
-      conv_lhs => rw [show k * 2 = (k * 2 - 1) + 1 by omega]
-      exact two_pow_succ' _
-    have he1 : k * 2 + 1 - (1 + 1) = k * 2 - 1 := by omega
-    have he2 : k * 2 + 2 - (0 + 1) = k * 2 + 1 := by omega
-    rw [he1] at h3
-    rw [he2] at h5
-    have := Nat.two_pow_pos (k * 2 - 1)
+      rw [show k * 2 = (k * 2 - 1) + 1 by omega]; exact two_pow_succ' _
+    rw [show k * 2 + 1 - (1 + 1) = k * 2 - 1 by omega] at h3
+    rw [show k * 2 + 2 - (0 + 1) = k * 2 + 1 by omega] at h5
+    have hpos := Nat.two_pow_pos (k * 2 - 1)
+    clear Heb hwf1 hs1 hn1 hl1 ha10_odd Z12 hwf2 hs2 hn2 hl2 ha20 ha21 ha2 hn2' hn2_odd
+      I23 hwf3 hs3 hn3 hl3 ha30 ha3 ha30_0 hn3' H34 hwf4 hs4 hn4 hl4 ha40 ha4 hs3' hs4' hn4' hl4'
+      hdpA0 hdp30 ha31 ha31' I45 hwf5 hs5 hn5 hl5 ha50 ha5 ha50' hn5' hl5' hs5' O56 hwf6 hs6 hn6
+      hl6 ha60 ha6 ha60' hl6' hdpB hdpA hdpAs hdp1 hdp3 hdp31 hdp10 ha1 ha10 ha11 ha1' hl1'
     omega
   -- top digit vanishes
   have ha6last' : ai' (k * 2 + 3) s6 = 0 := by
@@ -972,16 +866,17 @@ lemma E''_Overflow {k : ℕ} (hk : k ≠ 0) {s1 : S17}
     have h6 := ha6 (k * 2 + 2)
     rw [ite_eq_right (by omega)] at h6
     have h5 := ha5 (k * 2 + 2)
-    rw [hn4', hn5', hdp1 _ (by omega),
-      divpow2r_pow2sub1_small (by omega : k * 2 + 2 ≤ k * 2 + 2)] at h5
-    have h4 := ha4 (k * 2 + 2)
+    rw [hn4', hn5', hdp1 _ (by omega), divpow2r_pow2sub1_small le_rfl] at h5
+    have h4 : ai (k * 2 + 2) s4 = ai (k * 2 + 3) s3 := ha4 (k * 2 + 2)
     have h3 := ha3 (k * 2 + 3)
     rw [hn2', hn3', hdpAs _ (by omega), hdp3 _ (by omega)] at h3
     have h2 := ha2 (k * 2 + 3)
     rw [ite_eq_right (by omega)] at h2
     have h1o : ai (k * 2 + 3) s1 = 0 := ai_out_of_bound (by omega)
-    have h1o2 : ai (k * 2 + 2 + 1) s3 = ai (k * 2 + 3) s3 := by
-      rw [show k * 2 + 2 + 1 = k * 2 + 3 by omega]
+    clear Heb hwf1 hs1 hn1 hl1 ha10_odd Z12 hwf2 hs2 hn2 hl2 ha20 ha21 ha2 hn2' hn2_odd
+      I23 hwf3 hs3 hn3 hl3 ha30 ha3 ha30_0 hn3' H34 hwf4 hs4 hn4 hl4 ha40 ha4 hs3' hs4' hn4' hl4'
+      hdpA0 hdp30 ha31 ha31' I45 hwf5 hs5 hn5 hl5 ha50 ha5 ha50' hn5' hl5' hs5' O56 hwf6 hs6 hn6
+      hl6 ha60 ha6 ha60' hl6' hdpB hdpA hdpAs hdp1 hdp3 hdp31 hdp10 ha1 ha10 ha11 ha1' hl1' ha61'
     omega
   -- interior digits
   have ha6i : ∀ i, 2 ≤ i → i ≤ k * 2 + 2 →
@@ -996,6 +891,10 @@ lemma E''_Overflow {k : ℕ} (hk : k ≠ 0) {s1 : S17}
     have h3 := ha3 (u + 1)
     rw [hn2', hn3', hdp3 _ (by omega)] at h3
     have h2 := ha2 (u + 1)
+    clear Heb hwf1 hs1 hn1 hl1 ha10_odd Z12 hwf2 hs2 hn2 hl2 ha20 ha21 ha2 hn2' hn2_odd
+      I23 hwf3 hs3 hn3 hl3 ha30 ha3 ha30_0 hn3' H34 hwf4 hs4 hn4 hl4 ha40 ha4 hs3' hs4' hn4' hl4'
+      hdpA0 hdp30 ha31 ha31' I45 hwf5 hs5 hn5 hl5 ha50 ha5 ha50' hn5' hl5' hs5' O56 hwf6 hs6 hn6
+      hl6 ha60 ha6 ha60' hl6' hdpB hdp1 hdp3 hdp31 hdp10 ha10 ha11 ha61' ha6last'
     rcases (by omega : u + 2 ≤ k * 2 ∨ u = k * 2 - 1 ∨ u = k * 2 ∨ u = k * 2 + 1)
       with hcase | hcase | hcase | hcase
     · -- interior
@@ -1004,25 +903,18 @@ lemma E''_Overflow {k : ℕ} (hk : k ≠ 0) {s1 : S17}
       rw [ite_eq_right (by omega)] at h6
       have h1 := ha1 (u + 2) (by omega) (by omega)
       simp only [ai'] at h1
-      have hE1 : k * 2 + 1 - (u + 1 + 1) = k * 2 - 1 - u := by omega
-      have hE2 : k * 2 + 2 - (u + 1) = k * 2 + 1 - u := by omega
-      have hE3 : k * 2 + 1 - (u + 2) = k * 2 - 1 - u := by omega
-      have hE4 : k * 2 + 3 - (u + 1) = k * 2 + 2 - u := by omega
-      rw [hE1] at h3
-      rw [hE2] at h5
-      rw [hE3] at h1
-      rw [hE4]
+      rw [show k * 2 + 1 - (u + 1 + 1) = k * 2 - 1 - u by omega] at h3
+      rw [show k * 2 + 2 - (u + 1) = k * 2 + 1 - u by omega] at h5
+      rw [show k * 2 + 1 - (u + 2) = k * 2 - 1 - u by omega] at h1
+      rw [show k * 2 + 3 - (u + 1) = k * 2 + 2 - u by omega]
       have hq1 : (2:ℕ) ^ (k * 2 - u) = 2 ^ (k * 2 - 1 - u) + 2 ^ (k * 2 - 1 - u) := by
-        conv_lhs => rw [show k * 2 - u = (k * 2 - 1 - u) + 1 by omega]
-        exact two_pow_succ' _
+        rw [show k * 2 - u = (k * 2 - 1 - u) + 1 by omega]; exact two_pow_succ' _
       have hq2 : (2:ℕ) ^ (k * 2 + 1 - u) = 2 ^ (k * 2 - u) + 2 ^ (k * 2 - u) := by
-        conv_lhs => rw [show k * 2 + 1 - u = (k * 2 - u) + 1 by omega]
-        exact two_pow_succ' _
-      have hq3 : (2:ℕ) ^ (k * 2 + 2 - u)
-          = 2 ^ (k * 2 + 1 - u) + 2 ^ (k * 2 + 1 - u) := by
-        conv_lhs => rw [show k * 2 + 2 - u = (k * 2 + 1 - u) + 1 by omega]
-        exact two_pow_succ' _
-      have := Nat.two_pow_pos (k * 2 - 1 - u)
+        rw [show k * 2 + 1 - u = (k * 2 - u) + 1 by omega]; exact two_pow_succ' _
+      have hq3 : (2:ℕ) ^ (k * 2 + 2 - u) = 2 ^ (k * 2 + 1 - u) + 2 ^ (k * 2 + 1 - u) := by
+        rw [show k * 2 + 2 - u = (k * 2 + 1 - u) + 1 by omega]; exact two_pow_succ' _
+      have hpos := Nat.two_pow_pos (k * 2 - 1 - u)
+      clear hdpA hdpAs ha1 ha1' hl1' hp4 hpw1 hpw2 hpw3 hpk1 hpk2 hpks hpks2
       omega
     · -- u = k*2 - 1
       subst hcase
@@ -1031,12 +923,10 @@ lemma E''_Overflow {k : ℕ} (hk : k ≠ 0) {s1 : S17}
       rw [ite_eq_right (by omega)] at h6
       rw [show k * 2 + 1 - (k * 2 - 1 + 1 + 1) = 0 by omega, pow_zero] at h3
       rw [show k * 2 - 1 + 1 = k * 2 by omega] at h2 h3 h4
-      rw [show k * 2 + 2 - (k * 2 - 1 + 1) = 2 by omega,
-        show (2:ℕ) ^ 2 = 4 by norm_num] at h5
-      rw [show k * 2 + 3 - (k * 2 - 1 + 1) = 3 by omega,
-        show (2:ℕ) ^ 3 = 8 by norm_num]
-      have hu2 : (k * 2 - 1 + 1) % 2 = 0 := by omega
-      rw [hu2]
+      rw [show k * 2 + 2 - (k * 2 - 1 + 1) = 2 by omega, show (2:ℕ) ^ 2 = 4 from rfl] at h5
+      rw [show k * 2 + 3 - (k * 2 - 1 + 1) = 3 by omega, show (2:ℕ) ^ 3 = 8 from rfl,
+        show (k * 2 - 1 + 1) % 2 = 0 by omega]
+      clear hdpA hdpAs ha1 hl1' hp4 hpw1 hpw2 hpw3 hpk1 hpk2 hpks hpks2
       omega
     · -- u = k*2
       subst hcase
@@ -1045,10 +935,9 @@ lemma E''_Overflow {k : ℕ} (hk : k ≠ 0) {s1 : S17}
       rw [ite_eq_right (by omega)] at h6
       have h1o : ai (k * 2 + 1) s1 = 0 := ai_out_of_bound (by omega)
       rw [show k * 2 + 2 - (k * 2 + 1) = 1 by omega, pow_one] at h5
-      rw [show k * 2 + 3 - (k * 2 + 1) = 2 by omega,
-        show (2:ℕ) ^ 2 = 4 by norm_num]
-      have hu2 : (k * 2 + 1) % 2 = 1 := by omega
-      rw [hu2]
+      rw [show k * 2 + 3 - (k * 2 + 1) = 2 by omega, show (2:ℕ) ^ 2 = 4 from rfl,
+        show (k * 2 + 1) % 2 = 1 by omega]
+      clear hdpA hdpAs ha1 ha1' hl1' hp4 hpw1 hpw2 hpw3 hpk1 hpk2 hpks hpks2
       omega
     · -- u = k*2 + 1
       subst hcase
@@ -1057,9 +946,9 @@ lemma E''_Overflow {k : ℕ} (hk : k ≠ 0) {s1 : S17}
       rw [ite_eq_left (by omega)] at h6
       have h1o : ai (k * 2 + 1 + 1) s1 = 0 := ai_out_of_bound (by omega)
       rw [show k * 2 + 2 - (k * 2 + 1 + 1) = 0 by omega, pow_zero] at h5
-      rw [show k * 2 + 3 - (k * 2 + 1 + 1) = 1 by omega, pow_one]
-      have hu2 : (k * 2 + 1 + 1) % 2 = 0 := by omega
-      rw [hu2]
+      rw [show k * 2 + 3 - (k * 2 + 1 + 1) = 1 by omega, pow_one,
+        show (k * 2 + 1 + 1) % 2 = 0 by omega]
+      clear hdpA hdpAs ha1 ha1' hl1' hp4 hpw1 hpw2 hpw3 hpk1 hpk2 hpks hpks2
       omega
   -- package
   rw [show 2 ^ (k * 2 + 2) - 2 = (2 ^ (k * 2 + 2) - 3) + 1 by omega] at I45
@@ -1071,8 +960,9 @@ lemma zihio_inv {k : ℕ} {e ne : S17} (h : ZIHIO k e ne) :
       ai 0 ne = 2 ^ (k * 2 + 2) - 4 ∧
       (∀ i, 2 ≤ i → i ≤ k * 2 + 2 → ai' i ne = 2 ^ (k * 2 + 3 - i) - i % 2 * 2) ∧
       ai' (k * 2 + 3) ne = 0 := by
-  cases h
-  aesop
+  cases h with
+  | intro _ _ _ _ _ _ _ _ _ _ _ _ _ hwf6 hs6 hn6 hl6 ha60 ha61 ha6 ha6last =>
+      exact ⟨hwf6, hs6, hn6, hl6, ha60, ha61, ha6, ha6last⟩
 
 /-- Coq `ZIHIO_emb`. -/
 lemma ZIHIO_emb {k : ℕ} (_hk : k ≠ 0) {e ne : S17} (HZ : ZIHIO k e ne) :
@@ -1173,15 +1063,12 @@ lemma ZIHIO_emb_Add2 {k : ℕ} (hk : k ≠ 0) {e ne ne' : S17} (HZ : ZIHIO k e n
   have hdCs : ∀ j, k * 2 + 1 ≤ j → divpow2r (2 ^ (k * 2 + 1) - 1) j = 0 :=
     fun j hj => divpow2r_pow2sub1_small hj
   have hdS1 : divpow2r (2 ^ (k * 2 + 3) - 4) 1 = 2 ^ (k * 2 + 1) - 1 := by
-    unfold divpow2r
-    norm_num
-    omega
+    rw [← divpow2r_div2, hhalf1, divpow2r_zero]; omega
   have hdS0 : divpow2r (2 ^ (k * 2 + 3) - 4) 0 = 2 ^ (k * 2 + 2) - 2 := by
-    rw [divpow2r_zero]
-    omega
+    rw [divpow2r_zero]; omega
   have hdH0 : divpow2r (2 ^ (k * 2 + 2) - 2) 0 = 2 ^ (k * 2 + 1) - 1 := by
-    rw [divpow2r_zero]
-    omega
+    rw [divpow2r_zero]; omega
+  clear HZ He hwf hs hn hwf7 hs7s hs7n hleq hhalf1 hhalf2
   refine Add2.intro _ _ _ fun t => ?_
   match t with
   | 0 =>
@@ -1190,15 +1077,17 @@ lemma ZIHIO_emb_Add2 {k : ℕ} (hk : k ≠ 0) {e ne ne' : S17} (HZ : ZIHIO k e n
       have h2v : ai 1 ne = 2 ^ (k * 2 + 1) := by
         have h2 := ha 2 (by omega) (by omega)
         simp only [ai'] at h2
-        rw [h2, show k * 2 + 3 - 2 = k * 2 + 1 by omega]
-        omega
+        rw [h2, show k * 2 + 3 - 2 = k * 2 + 1 by omega]; omega
       rw [h2v, hdS0, hdB 0 (by omega), hdA 1 (by omega)] at a70
       simp only [show k * 2 + 2 - (0 + 1) = k * 2 + 1 by omega,
         show k * 2 + 3 - (1 + 1) = k * 2 + 1 by omega] at a70
+      clear a7 ha halast hdA hdAs hdB hdBs hdH hdS hdC hdCs hdS1 hdS0 hdH0 hl ha1
       omega
   | (j + 1) =>
+      clear a70 hdS0 ha0
       simp only [ai']
       have haj := a7 j
+      clear a7
       match j with
       | 0 =>
           rw [ite_eq_right (by omega)]
@@ -1209,14 +1098,14 @@ lemma ZIHIO_emb_Add2 {k : ℕ} (hk : k ≠ 0) {e ne ne' : S17} (HZ : ZIHIO k e n
             have h3 := ha 3 (by omega) (by omega)
             simp only [ai'] at h3
             rw [h3, show k * 2 + 3 - 3 = k * 2 by omega]
-          rw [h3v] at haj
-          simp only [show k * 2 + 2 - (1 + 1) = k * 2 by omega] at haj
+          rw [h3v, show k * 2 + 2 - (1 + 1) = k * 2 by omega] at haj
           rw [ha1]
+          clear ha halast hdA hdAs hdB hdBs hdH hdS hdC hdCs hdS1 hdH0 hl
           omega
       | (u + 1) =>
-          -- ai-index j = u+1 ≥ 1; use the halving bridges
-          rw [show u + 1 + 1 = u + 2 by omega] at haj
-          rw [hdS u, hdH u] at haj
+          clear hdS1 hdH0 ha1
+          rw [show u + 1 + 1 = u + 2 by omega, hdS u, hdH u] at haj
+          clear hdS hdH
           rcases (by omega : u + 1 + 1 ≤ k * 2 - 1 ∨ u + 1 = k * 2 - 1 ∨
               u + 1 = k * 2 ∨ u + 1 = k * 2 + 1 ∨ u + 1 = k * 2 + 2 ∨
               k * 2 + 3 ≤ u + 1) with hc | hc | hc | hc | hc | hc
@@ -1224,116 +1113,84 @@ lemma ZIHIO_emb_Add2 {k : ℕ} (hk : k ≠ 0) {e ne ne' : S17} (HZ : ZIHIO k e n
             rw [ite_eq_right (by omega)]
             rw [ite_eq_right (by omega), hdC u (by omega), hdA (u + 2 + 1) (by omega),
               hdB (u + 2) (by omega)] at haj
-            have hv1 : ai (u + 2 + 1) ne = ai' (u + 2 + 2) ne := rfl
             have h1 := ha (u + 4) (by omega) (by omega)
-            simp only [ai'] at h1
-            rw [show u + 2 + 1 = u + 3 by omega] at haj
-            rw [show k * 2 + 3 - (u + 3 + 1) = k * 2 + 3 - (u + 4) by omega] at haj
-            rw [h1] at haj
             have h2 := ha (u + 2) (by omega) (by omega)
-            simp only [ai'] at h2
+            simp only [ai'] at h1 h2
+            rw [show u + 2 + 1 = u + 3 by omega,
+              show k * 2 + 3 - (u + 3 + 1) = k * 2 + 3 - (u + 4) by omega,
+              show k * 2 + 2 - (u + 3) = k * 2 + 3 - (u + 4) by omega, h1] at haj
             rw [h2]
-            rw [show k * 2 + 2 - (u + 3) = k * 2 + 3 - (u + 4) by omega] at haj
             have hq1 : (2:ℕ) ^ (k * 2 + 3 - (u + 2))
                 = 2 ^ (k * 2 + 1 - (u + 1)) + 2 ^ (k * 2 + 1 - (u + 1)) := by
               rw [show k * 2 + 3 - (u + 2) = (k * 2 + 1 - (u + 1)) + 1 by omega]
               exact two_pow_succ' _
             rw [hq1]
-            have hm : (u + 4) % 2 = (u + 2) % 2 := by omega
-            rw [hm] at haj
-            have := Nat.two_pow_pos (k * 2 + 3 - (u + 4))
-            have hmb : (u + 2) % 2 ≤ 1 := by omega
-            have h2p : (2:ℕ) ^ (k * 2 + 3 - (u + 4)) ≥ 2 := by
-              have : (2:ℕ) ^ 1 ≤ 2 ^ (k * 2 + 3 - (u + 4)) :=
-                Nat.pow_le_pow_right (by omega) (by omega)
-              simpa using this
+            rw [show (u + 4) % 2 = (u + 2) % 2 by omega] at haj
+            have h2p : (2:ℕ) ≤ 2 ^ (k * 2 + 3 - (u + 4)) := by
+              simpa using Nat.pow_le_pow_right (n := 2) (by omega) (by omega : 1 ≤ k * 2 + 3 - (u + 4))
+            clear ha halast hdA hdAs hdB hdBs hdC hdCs hl hp4 hp1 hp0 hps0 hps1 hps2
             omega
           · -- u+1 = k*2 - 1 (ai'-index k*2)
             rw [ite_eq_right (by omega)]
             rw [ite_eq_right (by omega), hdC u (by omega), hdA (u + 2 + 1) (by omega),
               hdB (u + 2) (by omega)] at haj
             have h1 := ha (u + 4) (by omega) (by omega)
-            simp only [ai'] at h1
-            rw [show u + 2 + 1 = u + 3 by omega, h1] at haj
             have h2 := ha (u + 2) (by omega) (by omega)
-            simp only [ai'] at h2
+            simp only [ai'] at h1 h2
+            rw [show u + 2 + 1 = u + 3 by omega, h1] at haj
             rw [h2]
-            have e1 : k * 2 + 3 - (u + 4) = 1 := by omega
-            have e2 : k * 2 + 1 - (u + 1) = 2 := by omega
-            have e3 : k * 2 + 2 - (u + 2 + 1) = 1 := by omega
-            have e4 : k * 2 + 3 - (u + 2) = 3 := by omega
-            rw [e1, e2, e3] at haj
-            rw [e4]
-            have hm : (u + 4) % 2 = (u + 2) % 2 := by omega
-            rw [hm] at haj
-            have hmb : (u + 2) % 2 = 0 := by omega
-            rw [hmb] at haj ⊢
-            norm_num at haj ⊢
+            rw [show k * 2 + 3 - (u + 4) = 1 by omega, show k * 2 + 1 - (u + 1) = 2 by omega,
+              show k * 2 + 2 - (u + 2 + 1) = 1 by omega, show (u + 4) % 2 = 0 by omega,
+              show (2:ℕ) ^ 1 = 2 from rfl, show (2:ℕ) ^ 2 = 4 from rfl] at haj
+            rw [show k * 2 + 3 - (u + 2) = 3 by omega, show (u + 2) % 2 = 0 by omega,
+              show (2:ℕ) ^ 3 = 8 from rfl]
+            clear ha halast hdA hdAs hdB hdBs hdC hdCs hl hp4 hp1 hp0 hps0 hps1 hps2
             omega
           · -- u+1 = k*2 (ai'-index k*2+1, the bump)
             rw [ite_eq_left (by omega)]
             rw [ite_eq_left (by omega), hdC u (by omega), hdA (u + 2 + 1) (by omega),
               hdB (u + 2) (by omega)] at haj
             have h1 : ai (u + 2 + 1) ne = 0 := by
-              have hh := halast
-              simp only [ai'] at hh
-              rw [show u + 2 + 1 = k * 2 + 2 by omega]
-              exact hh
-            rw [h1] at haj
+              have hh := halast; simp only [ai'] at hh
+              rwa [show u + 2 + 1 = k * 2 + 2 by omega]
             have h2 := ha (u + 2) (by omega) (by omega)
             simp only [ai'] at h2
-            rw [h2]
-            have e1 : k * 2 + 1 - (u + 1) = 1 := by omega
-            have e2 : k * 2 + 2 - (u + 2 + 1) = 0 := by omega
-            have e3 : k * 2 + 3 - (u + 2) = 2 := by omega
-            rw [e1, e2, pow_zero] at haj
-            rw [e3]
-            have hmb : (u + 2) % 2 = 1 := by omega
-            rw [hmb]
-            norm_num at haj ⊢
+            rw [h1, show k * 2 + 1 - (u + 1) = 1 by omega,
+              show k * 2 + 2 - (u + 2 + 1) = 0 by omega, pow_zero, pow_one] at haj
+            rw [h2, show k * 2 + 3 - (u + 2) = 2 by omega, show (u + 2) % 2 = 1 by omega,
+              show (2:ℕ) ^ 2 = 4 from rfl]
+            clear ha halast hdA hdAs hdB hdBs hdC hdCs hl hp4 hp1 hp0 hps0 hps1 hps2
             omega
           · -- u+1 = k*2+1 (ai'-index k*2+2)
             rw [ite_eq_right (by omega)]
             rw [ite_eq_right (by omega), hdC u (by omega), hdBs (u + 2) (by omega),
               hdAs (u + 2 + 1) (by omega)] at haj
-            have h1 : ai (u + 2 + 1) ne = 0 := by
-              rw [show u + 2 + 1 = k * 2 + 3 by omega]
-              exact ai_out_of_bound (by omega)
-            rw [h1] at haj
+            have h1 : ai (u + 2 + 1) ne = 0 := ai_out_of_bound (by omega)
             have h2 := ha (u + 2) (by omega) (by omega)
             simp only [ai'] at h2
-            rw [h2]
-            have e1 : k * 2 + 1 - (u + 1) = 0 := by omega
-            have e2 : k * 2 + 3 - (u + 2) = 1 := by omega
-            rw [e1, pow_zero] at haj
-            rw [e2]
-            have hmb : (u + 2) % 2 = 0 := by omega
-            rw [hmb]
-            norm_num at haj ⊢
+            rw [h1, show k * 2 + 1 - (u + 1) = 0 by omega, pow_zero] at haj
+            rw [h2, show k * 2 + 3 - (u + 2) = 1 by omega, show (u + 2) % 2 = 0 by omega,
+              pow_one]
+            clear ha halast hdA hdAs hdB hdBs hdC hdCs hl hp4 hp1 hp0 hps0 hps1 hps2
             omega
           · -- u+1 = k*2+2 (ai'-index k*2+3)
             rw [ite_eq_right (by omega)]
             rw [ite_eq_right (by omega), hdCs u (by omega), hdBs (u + 2) (by omega),
               hdAs (u + 2 + 1) (by omega)] at haj
-            have h1 : ai (u + 2 + 1) ne = 0 := by
-              rw [show u + 2 + 1 = k * 2 + 4 by omega]
-              exact ai_out_of_bound (by omega)
-            rw [h1] at haj
+            have h1 : ai (u + 2 + 1) ne = 0 := ai_out_of_bound (by omega)
             have h2 : ai (u + 1) ne = 0 := by
-              have hh := halast
-              simp only [ai'] at hh
-              rw [show u + 1 = k * 2 + 2 by omega]
-              exact hh
-            rw [h2]
+              have hh := halast; simp only [ai'] at hh
+              rwa [show u + 1 = k * 2 + 2 by omega]
+            rw [h1] at haj; rw [h2]
+            clear ha halast hdA hdAs hdB hdBs hdC hdCs hl hp4 hp1 hp0 hps0 hps1 hps2
             omega
           · -- beyond
             rw [ite_eq_right (by omega)]
             rw [ite_eq_right (by omega), hdCs u (by omega), hdBs (u + 2) (by omega),
               hdAs (u + 2 + 1) (by omega)] at haj
-            have h1 : ai (u + 2 + 1) ne = 0 := ai_out_of_bound (by omega)
-            have h2 : ai (u + 1) ne = 0 := ai_out_of_bound (by omega)
-            rw [h1] at haj
-            rw [h2]
+            rw [ai_out_of_bound (by omega)] at haj
+            rw [ai_out_of_bound (by omega)]
+            clear ha halast hdA hdAs hdB hdBs hdC hdCs hl hp4 hp1 hp0 hps0 hps1 hps2
             omega
 
 /-- Coq `ZIHIO_embanked_batch`: the ZIHIO-produced embanked step extends to a

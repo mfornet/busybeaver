@@ -1728,6 +1728,41 @@ inductive Add2 : ℕ → S17 → S17 → Prop
       (h : ∀ i, ai' i s1 + (if i = i0 then 2 else 0) = ai' i s2) :
       Add2 i0 s1 s2
 
+lemma add2_inv {i0 : ℕ} {s1 s2 : S17} (h : Add2 i0 s1 s2) :
+    ∀ i, ai' i s1 + (if i = i0 then 2 else 0) = ai' i s2 := by
+  cases h with | intro h => exact h
+
+lemma weaklyEmbanked_fields {s1 s6 : S17} {s_1 h_1 s_2 h_2 : ℕ}
+    (h : WeaklyEmbanked s1 s6 s_1 h_1 s_2 h_2) :
+    WF1 s1 ∧ toS s1 = false ∧ toN s1 = 0 ∧ 3 ≤ toL s1 ∧ Odd s1.1 ∧
+    s1.1 < 2 ^ toL s1 - 1 ∧ ai 0 s1 < 3 * 2 ^ (toL s1 - 1) ∧
+    WF1 s6 ∧ toS s6 = false ∧ toL s6 = toL s1 ∧
+    h_1 = s_1 / 2 ∧ h_2 = s_2 / 2 ∧
+    s_1 + s1.1 = 2 ^ toL s1 ∧ h_1 + s1.1 / 2 + 1 = 2 ^ (toL s1 - 1) ∧
+    s_2 = ai 0 s1 + 2 ^ (toL s1 - 1) ∧ h_2 = ai 0 s1 / 2 + 2 ^ (toL s1 - 2) ∧
+    (ai 1 s1 + 2 ^ (toL s1 - 2) + divpow2r s_2 0 + 1
+      = s6.1 + divpow2r h_1 0 + divpow2r s_1 1) ∧
+    (∀ i, ai (i + 2) s1 + (if i + 2 = toL s1 - 1 then 1 else 0)
+        + divpow2r (2 ^ toL s1 - 1) (i + 2) + divpow2r s_2 (i + 1)
+      = ai i s6 + divpow2r h_1 (i + 1) + divpow2r s_1 (i + 2)) := by
+  obtain ⟨n1, n2, s1, s2, s3, s4, s5, s6, Z12, I23, H34, I45, H56, hwf1, hs1s,
+    hs1n, hs1l, hs1a0_odd, hs1a0_lt, hs1a1_lt, hwf6, hs6s, hs6l, n34, n56, n3e,
+    n4e, n5e, n6e, a60, a6⟩ := h
+  exact ⟨hwf1, hs1s, hs1n, hs1l, hs1a0_odd, hs1a0_lt, hs1a1_lt, hwf6, hs6s,
+    hs6l, n34, n56, n3e, n4e, n5e, n6e, a60, a6⟩
+
+lemma embanked_fields {s1 s7 : S17} {s_1 h_1 s_2 h_2 : ℕ}
+    (h : Embanked s1 s7 s_1 h_1 s_2 h_2) :
+    (ai 1 s1 + 2 ^ (toL s1 - 2) + divpow2r s_2 0 - toN s7 + 1
+      = s7.1 + h_2 + divpow2r h_1 0 + divpow2r s_1 1) ∧
+    (∀ i, ai (i + 2) s1 + (if i + 2 = toL s1 - 1 then 1 else 0)
+        + divpow2r (2 ^ toL s1 - 1) (i + 2) + divpow2r s_2 (i + 1) + divpow2r h_2 i
+      = ai i s7 + divpow2r h_1 (i + 1) + divpow2r s_1 (i + 2)) ∧
+    WF1 s7 ∧ toS s7 = false ∧ toN s7 = 0 ∧ toL s1 = toL s7 := by
+  obtain ⟨n1, s1, s6, s7, s8, s_1, h_1, s_2, h_2, hwemb, I67, Z78, hge, a70, a7,
+    hwf7, hs7s, hs7n, hleq⟩ := h
+  exact ⟨a70, a7, hwf7, hs7s, hs7n, hleq⟩
+
 /-! ### div2 helpers (Coq lines 2820–2938) -/
 
 lemma pow2_split {n : ℕ} (h : n ≠ 0) : 2 ^ n = 2 ^ (n - 1) + 2 ^ (n - 1) := by
@@ -1862,8 +1897,7 @@ lemma weakly_embanked_precond {s1 : S17} (hwf1 : WF1 s1) (hs1s : toS s1 = false)
   -- the `a₆⁰` balance
   have hd21 : divpow2r (toN s2) 1 = 2 ^ (toL s1 - 2) := by
     unfold divpow2r
-    rw [hs2n]
-    norm_num
+    rw [hs2n, show (2 : ℕ) ^ 1 = 2 from rfl, show (2 : ℕ) ^ (1 + 1) = 4 from rfl]
     omega
   have ha60_expr : ai 1 s1 + 2 ^ (toL s1 - 2) + divpow2r (toN s5) 0 + 1
       = s6.1 + divpow2r (toN s4) 0 + divpow2r (toN s3) 1 := by
@@ -1874,6 +1908,11 @@ lemma weakly_embanked_precond {s1 : S17} (hwf1 : WF1 s1) (hs1s : toS s1 = false)
     have h3 : ai 0 s4 = ai 1 s3 := hs4a 0
     have h4 := hs5a 0
     have h5 := hs6a0
+    clear Z12 I23 H34 I45 H56 hwf1 hwf2 hwf3 hwf4 hwf5 hwf6 hs1s hs1n hs1a0_odd hs1a0_lt hs1a1_lt
+      hs2s hs2n hs2l hs2a0 hs2a1 hs2a hs2a0_even hs2n_odd hs3s hs3n hs3l hs3a0 hs3a hs3a0_0 hs3n_odd
+      hs3n_gt1 hs4s hs4n hs4l hs4a0 hs4a hs3s' hs4s' hd2 hd3 hs3a1 h_a11_a40 hn3_expr ha10_odd2
+      hn3_odd2 hn4_expr hl4 hs5s hs5n hs5l hs5a0 hs5a hs5a0_0 hn5_expr hs6s hs6n hs6l hs6a0 hs6a
+      hs5s' hs6s' hn6_expr hd21 hpow1 hpowl1 hpowl2 hsplit1 hsplit2
     omega
   -- the `a₆` balance
   have ha6_expr : ∀ i, ai (i + 2) s1 + (if i + 2 = toL s1 - 1 then 1 else 0)
@@ -1886,6 +1925,11 @@ lemma weakly_embanked_precond {s1 : S17} (hwf1 : WF1 s1) (hs1s : toS s1 = false)
     have h3 : ai (i + 1) s4 = ai (i + 2) s3 := hs4a (i + 1)
     have h4 := hs5a (i + 1)
     have h5 := hs6a i
+    clear Z12 I23 H34 I45 H56 hwf1 hwf2 hwf3 hwf4 hwf5 hwf6 hs1s hs1n hs1a0_odd hs1a0_lt hs1a1_lt
+      hs2s hs2n hs2l hs2a0 hs2a1 hs2a hs2a0_even hs2n_odd hs3s hs3n hs3l hs3a0 hs3a hs3a0_0 hs3n_odd
+      hs3n_gt1 hs4s hs4n hs4l hs4a0 hs4a hs3s' hs4s' hd2 hd3 hs3a1 h_a11_a40 hn3_expr ha10_odd2
+      hn3_odd2 hn4_expr hl4 hs5s hs5n hs5l hs5a0 hs5a hs5a0_0 hn5_expr hs6s hs6n hs6l hs6a0 hs6a
+      hs5s' hs6s' hn6_expr hd21 hpow1 hpowl1 hpowl2 hsplit1 hsplit2 ha60_expr
     omega
   -- assemble
   rw [hs4a0] at I45
@@ -1898,43 +1942,37 @@ lemma weakly_embanked_precond {s1 : S17} (hwf1 : WF1 s1) (hs1s : toS s1 = false)
 lemma embanked_precond {s1 s6 : S17} {s_1 h_1 s_2 h_2 : ℕ}
     (hweb : WeaklyEmbanked s1 s6 s_1 h_1 s_2 h_2) (hle : h_2 ≤ s6.1) :
     ∃ s7, Embanked s1 s7 s_1 h_1 s_2 h_2 := by
-  obtain ⟨n1, n2, s1, s2, s3, s4, s5, s6, Z12, I23, H34, I45, H56, hwf1, hs1s,
-    hs1n, hs1l, hs1a0_odd, hs1a0_lt, hs1a1_lt, hwf6, hs6s, hs6l, n34, n56, n3e,
-    n4e, n5e, n6e, a60, a6⟩ := hweb
-  obtain ⟨s7, I67, hwf7⟩ := Increments_dec_precond1 (toN s6) hwf6 hs6s
-    (le_refl _) hle
+  obtain ⟨-, -, -, -, -, -, -, hwf6, hs6s, hs6l, -, -, -, -, -, -, a60, a6⟩ :=
+    weaklyEmbanked_fields hweb
+  have hh2 : toN s6 = h_2 := by
+    cases hweb; rfl
+  obtain ⟨s7, I67, hwf7⟩ := Increments_dec_precond1 h_2 hwf6 hs6s (hh2 ▸ le_refl _) hle
   have hs7s := Increments_sgn I67
   have hs7n := Increments_n I67
   have hs7l := Increments_len I67
   have hs7a0 := Increments_a0 I67
   have hs7a := Increments_a I67
-  rw [hs6s] at hs7n hs7a0 hs7a
+  rw [hs6s, hh2] at hs7n hs7a0 hs7a
   simp only [Bool.false_eq_true, ite_false] at hs7n hs7a0 hs7a
   have hn7_0 : toN s7 = 0 := by omega
-  have ha70 : ai 1 s1 + 2 ^ (toL s1 - 2) + divpow2r (toN s5) 0 - toN s7 + 1
-      = s7.1 + toN s6 + divpow2r (toN s4) 0 + divpow2r (toN s3) 1 := by omega
+  have ha70 : ai 1 s1 + 2 ^ (toL s1 - 2) + divpow2r s_2 0 - toN s7 + 1
+      = s7.1 + h_2 + divpow2r h_1 0 + divpow2r s_1 1 := by
+    rw [hn7_0, Nat.sub_zero]; omega
   have ha7 : ∀ i, ai (i + 2) s1 + (if i + 2 = toL s1 - 1 then 1 else 0)
-      + divpow2r (2 ^ toL s1 - 1) (i + 2) + divpow2r (toN s5) (i + 1)
-      + divpow2r (toN s6) i
-      = ai i s7 + divpow2r (toN s4) (i + 1) + divpow2r (toN s3) (i + 2) := by
+      + divpow2r (2 ^ toL s1 - 1) (i + 2) + divpow2r s_2 (i + 1)
+      + divpow2r h_2 i
+      = ai i s7 + divpow2r h_1 (i + 1) + divpow2r s_1 (i + 2) := by
     intro i
     have hd7 : divpow2r (toN s7) i = 0 := by
-      rw [hn7_0]
-      unfold divpow2r
-      rw [Nat.zero_add, Nat.div_eq_of_lt]
-      have := Nat.two_pow_pos i
-      rw [two_pow_succ' i]
-      omega
+      rw [hn7_0]; unfold divpow2r; rw [Nat.zero_add, Nat.div_eq_of_lt]
+      have := Nat.two_pow_pos i; rw [two_pow_succ' i]; omega
     have h1 := a6 i
     have h2 := hs7a i
+    clear hweb I67 hwf7 hs7s hs7n hs7l hs7a0 hs7a hwf6 hs6s hs6l a60 a6 ha70 hle hh2
     omega
   obtain ⟨s8, Z78, _⟩ := Zero_precond hwf7 (by rw [← hs7s]; exact hs6s) hn7_0
-  refine ⟨s7, Embanked.intro (toN s6) s1 s6 s7 s8 (toN s3) (toN s4) (toN s5)
-    (toN s6) ?_ I67 Z78 hle ha70 ha7 hwf7 (by rw [← hs7s]; exact hs6s) hn7_0
-    (by omega)⟩
-  exact WeaklyEmbanked.intro n1 n2 s1 s2 s3 s4 s5 s6 Z12 I23 H34 I45 H56
-    hwf1 hs1s hs1n hs1l hs1a0_odd hs1a0_lt hs1a1_lt hwf6 hs6s hs6l n34 n56
-    n3e n4e n5e n6e a60 a6
+  exact ⟨s7, Embanked.intro h_2 s1 s6 s7 s8 s_1 h_1 s_2 h_2 hweb I67 Z78 hle ha70 ha7
+    hwf7 (by rw [← hs7s]; exact hs6s) hn7_0 (by omega)⟩
 
 /-! ### `divpow2r` bridges and `ctzS` (Coq lines 3294–3433) -/
 
@@ -2042,33 +2080,28 @@ lemma emb_wemb_s_h {e ne nne : S17} {i s_1 h_1 s_2 h_2 s_1' h_1' s_2' h_2' : ℕ
     | 0 => (s_1, h_1, s_2, h_2) = (s_1' + 2, h_1' + 1, s_2', h_2')
     | 1 => (s_1, h_1, s_2 + 2, h_2 + 1) = (s_1', h_1', s_2', h_2')
     | _ + 2 => (s_1, h_1, s_2, h_2) = (s_1', h_1', s_2', h_2') := by
-  obtain ⟨n1, e, s6, ne, s8, s_1, h_1, s_2, h_2, hwemb, I67, Z78, hge, a70, a7,
-    hwf7, hs7s, hs7n, hleq⟩ := He
-  obtain ⟨m1, m2, e, e2, e3, e4, e5, s6, Z12, I23, H34, I45, H56, hwf1, hs1s,
-    hs1n, hs1l, hs1a0_odd, hs1a0_lt, hs1a1_lt, hwf6, hs6s, hs6l, n34, n56, n3e,
-    n4e, n5e, n6e, a60, a6⟩ := hwemb
-  obtain ⟨k1, k2, ne, f2, f3, f4, f5, nne, Z12', I23', H34', I45', H56', hwf1',
-    hs1s', hs1n', hs1l', hs1a0_odd', hs1a0_lt', hs1a1_lt', hwf6', hs6s', hs6l',
-    n34', n56', n3e', n4e', n5e', n6e', a60', a6'⟩ := Hwe
-  obtain ⟨hadd2⟩ := Hadd
-  have h0 := hadd2 0
-  have h1 := hadd2 1
+  obtain ⟨-, -, -, -, -, hleq⟩ := embanked_fields He
+  have hwemb : ∃ s6, WeaklyEmbanked e s6 s_1 h_1 s_2 h_2 := by cases He with | intro _ _ s6 _ _ _ _ _ _ hw => exact ⟨s6, hw⟩
+  obtain ⟨s6, hwemb⟩ := hwemb
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, n3e, n4e, n5e, n6e, -, -⟩ := weaklyEmbanked_fields hwemb
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, n3e', n4e', n5e', n6e', -, -⟩ := weaklyEmbanked_fields Hwe
+  have h0 := add2_inv Hadd 0
+  have h1 := add2_inv Hadd 1
   simp only [ai'] at h0 h1
   rw [← hleq] at n3e' n4e' n5e' n6e'
+  clear He Hwe hwemb hleq
   match i with
   | 0 =>
-      norm_num at h0 h1
-      simp only [Prod.mk.injEq]
-      refine ⟨by omega, by omega, by omega, by omega⟩
+      simp only [ite_true, show (1 : ℕ) ≠ 0 from Nat.one_ne_zero, ite_false, Prod.mk.injEq] at h0 h1 ⊢
+      exact ⟨by omega, by omega, by omega, by omega⟩
   | 1 =>
-      norm_num at h0 h1
-      simp only [Prod.mk.injEq]
-      refine ⟨by omega, by omega, by omega, by omega⟩
+      simp only [show (0 : ℕ) ≠ 1 from Nat.zero_ne_one, ite_false, ite_true, Prod.mk.injEq] at h0 h1 ⊢
+      exact ⟨by omega, by omega, by omega, by omega⟩
   | (j + 2) =>
-      rw [ite_eq_right (by omega : ¬(0:ℕ) = j + 2)] at h0
+      rw [ite_eq_right (Nat.succ_ne_zero _).symm] at h0
       rw [ite_eq_right (by omega : ¬(1:ℕ) = j + 2)] at h1
       simp only [Prod.mk.injEq]
-      refine ⟨by omega, by omega, by omega, by omega⟩
+      exact ⟨by omega, by omega, by omega, by omega⟩
 
 /-! ### Proposition 3.6: each embanked step spawns the next (Coq lines 3451–3663) -/
 
@@ -2082,182 +2115,153 @@ lemma emb_wemb_Add2_emb {e ne ne' : S17} {i s_1 h_1 s_2 h_2 s_1' h_1' s_2' h_2' 
       | 1 => Add2 (ctzS h_2 + 1) ne nne
       | i0 + 2 => Add2 i0 ne nne := by
   have Hsh := emb_wemb_s_h He Hwe Hadd
-  obtain ⟨n1, e, s6, ne, s8, s_1, h_1, s_2, h_2, hwemb, I67, Z78, hge, a70, a7,
-    hwf7, hs7s, hs7n, hleq⟩ := He
-  obtain ⟨m1, m2, e, e2, e3, e4, e5, s6, Z12, I23, H34, I45, H56, hwf1, hs1s,
-    hs1n, hs1l, hs1a0_odd, hs1a0_lt, hs1a1_lt, hwf6, hs6s, hs6l, n34, n56, n3e,
-    n4e, n5e, n6e, a60, a6⟩ := hwemb
-  obtain ⟨k1, k2, ne, f2, f3, f4, f5, ne', Z12', I23', H34', I45', H56', hwf1',
-    hs1s', hs1n', hs1l', hs1a0_odd', hs1a0_lt', hs1a1_lt', hwf6', hs6s', hs6l',
-    n34', n56', n3e', n4e', n5e', n6e', a60', a6'⟩ := Hwe
-  obtain ⟨hadd2⟩ := Hadd
-  rw [hleq] at a70 a7
-  -- monotonicity facts for nat-subtraction safety
-  have E1 : divpow2r (toN f4) 0 ≤ divpow2r (toN f4 + 1) 0 := divpow2r_mono (by omega) 0
-  have E2 : divpow2r (toN f3) 1 ≤ divpow2r (toN f3 + 2) 1 := divpow2r_mono (by omega) 1
-  have E3 : divpow2r (toN e5) 0 ≤ divpow2r (toN e5 + 2) 0 := divpow2r_mono (by omega) 0
+  obtain ⟨a70, a7, -, -, hs7n, hleq⟩ := embanked_fields He
+  have hwemb : ∃ s6, WeaklyEmbanked e s6 s_1 h_1 s_2 h_2 := by
+    cases He with | intro _ _ s6 _ _ _ _ _ _ hw => exact ⟨s6, hw⟩
+  obtain ⟨s6, hwemb⟩ := hwemb
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, n56, -, -, -, -, -, -⟩ := weaklyEmbanked_fields hwemb
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, n34', -, -, -, -, -, a60', -⟩ := weaklyEmbanked_fields Hwe
+  have hadd2 := add2_inv Hadd
+  rw [hleq, hs7n, Nat.sub_zero] at a70
+  rw [hleq] at a7
+  clear He hwemb hs7n hleq
+  have E1 : divpow2r h_1' 0 ≤ divpow2r (h_1' + 1) 0 := divpow2r_mono (Nat.le_succ _) 0
+  have E2 : divpow2r s_1' 1 ≤ divpow2r (s_1' + 2) 1 := divpow2r_mono (by omega) 1
+  have E3 : divpow2r s_2 0 ≤ divpow2r (s_2 + 2) 0 := divpow2r_mono (by omega) 0
   cases i with
   | zero =>
-    have Hsh' := Hsh
-    simp only [Prod.mk.injEq] at Hsh'
-    obtain ⟨Q1, Q2, Q3, Q4⟩ := Hsh'
+    simp only [Prod.mk.injEq] at Hsh
+    obtain ⟨Q1, Q2, Q3, Q4⟩ := Hsh
     rw [Q1, Q2, Q3, Q4] at a70 a7
     have hadd2_2 := hadd2 2
-    rw [ite_eq_right (by omega : ¬(2:ℕ) = 0)] at hadd2_2
+    rw [ite_eq_right (Nat.succ_ne_zero 1)] at hadd2_2
     simp only [ai'] at hadd2_2
-    obtain ⟨nne, He'⟩ := embanked_precond
-      (WeaklyEmbanked.intro k1 k2 ne f2 f3 f4 f5 ne' Z12' I23' H34' I45' H56'
-        hwf1' hs1s' hs1n' hs1l' hs1a0_odd' hs1a0_lt' hs1a1_lt' hwf6' hs6s' hs6l'
-        n34' n56' n3e' n4e' n5e' n6e' a60' a6') (by omega)
-    obtain ⟨w1, ne, ne'2, nne, w8, ww1, ww2, ww3, ww4, hwemb', I67', Z78', hge',
-      a70', a7', hwf7', hs7s', hs7n', hleq'⟩ := He'
-    refine ⟨nne, ?_, ?_⟩
-    · exact Embanked.intro w1 ne ne'2 nne w8 _ _ _ _ hwemb' I67' Z78' hge'
-        a70' a7' hwf7' hs7s' hs7n' hleq'
-    · have H1 : ∀ j, divpow2r (toN f4 + 1) j = divpow2r (toN f3 + 2) (j + 1) := by
-        intro j
-        rw [n34', divpow2r_div2_add2]
-      have H2 : ∀ j, divpow2r (toN f4) j = divpow2r (toN f3) (j + 1) := by
-        intro j
-        rw [n34', divpow2r_div2]
-      have Ha : ∀ k, ai' k ne + 2 * divpow2r (toN f4 + 1) k
-          = ai' k nne + 2 * divpow2r (toN f4) k := by
-        intro k
-        match k with
-        | 0 =>
-            simp only [ai']
-            have h1 : divpow2r (toN f4 + 1) 0 = divpow2r (toN f3 + 2) 1 := H1 0
-            have h2 : divpow2r (toN f4) 0 = divpow2r (toN f3) 1 := H2 0
-            omega
-        | (j + 1) =>
-            simp only [ai']
-            have ha7 := a7 j
-            have ha7' := a7' j
-            have hadj := hadd2 (j + 3)
-            rw [ite_eq_right (by omega : ¬(j + 3 : ℕ) = 0)] at hadj
-            simp only [ai'] at hadj
-            have h1 : divpow2r (toN f4 + 1) (j + 1) = divpow2r (toN f3 + 2) (j + 2) :=
-              H1 (j + 1)
-            have h2 : divpow2r (toN f4) (j + 1) = divpow2r (toN f3) (j + 2) :=
-              H2 (j + 1)
-            omega
-      refine Add2.intro _ _ _ fun k => ?_
-      rw [show toN e4 - 1 = toN f4 by omega]
-      by_cases hE : k = ctzS (toN f4)
-      · rw [ite_eq_left hE]
-        have hcond := (ctzS_spec (toN f4) k).1 hE.symm
-        have hinc := divpow2r_inc hcond
-        have hHa := Ha k
-        omega
-      · rw [ite_eq_right hE]
-        have hcond : ¬ toN f4 % 2 ^ (k + 1) = 2 ^ k - 1 :=
-          fun hc => hE ((ctzS_spec (toN f4) k).2 hc).symm
-        have heq := divpow2r_eq hcond
-        have hHa := Ha k
-        omega
+    obtain ⟨nne, He'⟩ := embanked_precond Hwe (by omega)
+    obtain ⟨a70', a7', -, -, hs7n', -⟩ := embanked_fields He'
+    rw [hs7n', Nat.sub_zero] at a70'
+    refine ⟨nne, He', ?_⟩
+    clear Hwe He' hs7n' a60' E1 E2 E3 n56 Q1 Q3 Q4
+    have H1 : ∀ j, divpow2r (h_1' + 1) j = divpow2r (s_1' + 2) (j + 1) := fun j => by
+      rw [n34', divpow2r_div2_add2]
+    have H2 : ∀ j, divpow2r h_1' j = divpow2r s_1' (j + 1) := fun j => by
+      rw [n34', divpow2r_div2]
+    have Ha : ∀ k, ai' k ne + 2 * divpow2r (h_1' + 1) k
+        = ai' k nne + 2 * divpow2r h_1' k := fun k => by
+      match k with
+      | 0 =>
+          simp only [ai']
+          have h1 : divpow2r (h_1' + 1) 0 = divpow2r (s_1' + 2) 1 := H1 0
+          have h2 : divpow2r h_1' 0 = divpow2r s_1' 1 := H2 0
+          clear a7 a7' hadd2 H1 H2 n34' Q2
+          omega
+      | (j + 1) =>
+          simp only [ai']
+          have ha7 := a7 j; have ha7' := a7' j
+          have hadj := hadd2 (j + 3)
+          rw [ite_eq_right (Nat.succ_ne_zero _)] at hadj
+          simp only [ai'] at hadj
+          have h1 : divpow2r (h_1' + 1) (j + 1) = divpow2r (s_1' + 2) (j + 2) := H1 (j + 1)
+          have h2 : divpow2r h_1' (j + 1) = divpow2r s_1' (j + 2) := H2 (j + 1)
+          clear a7 a7' a70 a70' hadd2 hadd2_2 H1 H2 n34' Q2
+          omega
+    refine Add2.intro _ _ _ fun k => ?_
+    rw [Q2, Nat.add_sub_cancel]
+    have hHa := Ha k
+    clear a7 a7' a70 a70' hadd2 hadd2_2 H1 H2 n34' Q2 Ha
+    by_cases hE : k = ctzS h_1'
+    · rw [ite_eq_left hE]
+      have hinc := divpow2r_inc ((ctzS_spec h_1' k).1 hE.symm)
+      omega
+    · rw [ite_eq_right hE]
+      have heq := divpow2r_eq (fun hc => hE ((ctzS_spec h_1' k).2 hc).symm)
+      omega
   | succ i =>
     cases i with
     | zero =>
-      have Hsh' := Hsh
-      simp only [Prod.mk.injEq] at Hsh'
-      obtain ⟨Q1, Q2, Q3, Q4⟩ := Hsh'
+      simp only [Prod.mk.injEq] at Hsh
+      obtain ⟨Q1, Q2, Q3, Q4⟩ := Hsh
       rw [Q1, Q2] at a70 a7
-      have a60c := a60'
-      rw [← Q3] at a60c
+      rw [← Q3] at a60'
       have hadd2_2 := hadd2 2
-      rw [ite_eq_right (by omega : ¬(2:ℕ) = 1)] at hadd2_2
+      rw [ite_eq_right (by decide : ¬(2:ℕ) = 1)] at hadd2_2
       simp only [ai'] at hadd2_2
-      have hd20 : divpow2r (toN e5 + 2) 0 = divpow2r (toN e5) 0 + 1 := by
-        rw [divpow2r_zero, divpow2r_zero]
+      have hd20 : divpow2r (s_2 + 2) 0 = divpow2r s_2 0 + 1 := by
+        rw [divpow2r_zero, divpow2r_zero]; omega
+      obtain ⟨nne, He'⟩ := embanked_precond Hwe (by omega)
+      obtain ⟨a70', a7', -, -, hs7n', -⟩ := embanked_fields He'
+      rw [hs7n', Nat.sub_zero, ← Q3, ← Q4] at a70'
+      rw [← Q3, ← Q4] at a7'
+      refine ⟨nne, He', ?_⟩
+      clear Hwe He' hs7n' a60' E1 E2 E3 n34' Q1 Q2 Q3 Q4
+      have H1 : ∀ j, divpow2r (h_2 + 1) j = divpow2r (s_2 + 2) (j + 1) := fun j => by
+        rw [n56, divpow2r_div2_add2]
+      have H2 : ∀ j, divpow2r h_2 j = divpow2r s_2 (j + 1) := fun j => by
+        rw [n56, divpow2r_div2]
+      have Ha : ∀ j, ai j ne + 2 * divpow2r (h_2 + 1) j
+          = ai j nne + 2 * divpow2r h_2 j := fun j => by
+        have ha7 := a7 j; have ha7' := a7' j
+        have hadj := hadd2 (j + 3)
+        rw [ite_eq_right (by omega : ¬(j + 3 : ℕ) = 1)] at hadj
+        simp only [ai'] at hadj
+        have h1 := H1 j; have h2 := H2 j
+        clear a7 a7' a70 a70' hadd2 hadd2_2 H1 H2 n56 hd20
         omega
-      obtain ⟨nne, He'⟩ := embanked_precond
-        (WeaklyEmbanked.intro k1 k2 ne f2 f3 f4 f5 ne' Z12' I23' H34' I45' H56'
-          hwf1' hs1s' hs1n' hs1l' hs1a0_odd' hs1a0_lt' hs1a1_lt' hwf6' hs6s' hs6l'
-          n34' n56' n3e' n4e' n5e' n6e' a60' a6') (by omega)
-      obtain ⟨w1, ne, ne'2, nne, w8, ww1, ww2, ww3, ww4, hwemb', I67', Z78', hge',
-        a70', a7', hwf7', hs7s', hs7n', hleq'⟩ := He'
-      refine ⟨nne, ?_, ?_⟩
-      · exact Embanked.intro w1 ne ne'2 nne w8 _ _ _ _ hwemb' I67' Z78' hge'
-          a70' a7' hwf7' hs7s' hs7n' hleq'
-      · rw [← Q3, ← Q4] at a70' a7'
-        have H1 : ∀ j, divpow2r (toN s6 + 1) j = divpow2r (toN e5 + 2) (j + 1) := by
-          intro j
-          rw [n56, divpow2r_div2_add2]
-        have H2 : ∀ j, divpow2r (toN s6) j = divpow2r (toN e5) (j + 1) := by
-          intro j
-          rw [n56, divpow2r_div2]
-        have Ha : ∀ j, ai j ne + 2 * divpow2r (toN s6 + 1) j
-            = ai j nne + 2 * divpow2r (toN s6) j := by
-          intro j
-          have ha7 := a7 j
-          have ha7' := a7' j
-          have hadj := hadd2 (j + 3)
-          rw [ite_eq_right (by omega : ¬(j + 3 : ℕ) = 1)] at hadj
-          simp only [ai'] at hadj
-          have h1 : divpow2r (toN s6 + 1) j = divpow2r (toN e5 + 2) (j + 1) := H1 j
-          have h2 : divpow2r (toN s6) j = divpow2r (toN e5) (j + 1) := H2 j
+      refine Add2.intro _ _ _ fun k => ?_
+      match k with
+      | 0 =>
+          rw [ite_eq_right (Nat.succ_ne_zero _).symm]
+          simp only [ai']
+          have h1 : divpow2r (h_2 + 1) 0 = divpow2r (s_2 + 2) 1 := H1 0
+          have h2 : divpow2r h_2 0 = divpow2r s_2 1 := H2 0
+          clear a7 a7' hadd2 H1 H2 Ha n56
           omega
-        refine Add2.intro _ _ _ fun k => ?_
-        match k with
-        | 0 =>
-            rw [ite_eq_right (by omega : ¬(0:ℕ) = ctzS (toN s6) + 1)]
-            simp only [ai']
-            have h1 : divpow2r (toN s6 + 1) 0 = divpow2r (toN e5 + 2) 1 := H1 0
-            have h2 : divpow2r (toN s6) 0 = divpow2r (toN e5) 1 := H2 0
+      | (j + 1) =>
+          simp only [ai']
+          have hHa := Ha j
+          clear a7 a7' a70 a70' hadd2 hadd2_2 H1 H2 Ha n56 hd20
+          by_cases hE : j = ctzS h_2
+          · rw [ite_eq_left (congrArg Nat.succ hE)]
+            have hinc := divpow2r_inc ((ctzS_spec h_2 j).1 hE.symm)
             omega
-        | (j + 1) =>
-            simp only [ai']
-            have hHa := Ha j
-            by_cases hE : j = ctzS (toN s6)
-            · rw [ite_eq_left (by omega : j + 1 = ctzS (toN s6) + 1)]
-              have hcond := (ctzS_spec (toN s6) j).1 hE.symm
-              have hinc := divpow2r_inc hcond
-              omega
-            · rw [ite_eq_right (by omega : ¬(j + 1 : ℕ) = ctzS (toN s6) + 1)]
-              have hcond : ¬ toN s6 % 2 ^ (j + 1) = 2 ^ j - 1 :=
-                fun hc => hE ((ctzS_spec (toN s6) j).2 hc).symm
-              have heq := divpow2r_eq hcond
-              omega
+          · rw [ite_eq_right (fun h => hE (Nat.succ.inj h))]
+            have heq := divpow2r_eq (fun hc => hE ((ctzS_spec h_2 j).2 hc).symm)
+            omega
     | succ i0 =>
-      have Hsh' := Hsh
-      simp only [Prod.mk.injEq] at Hsh'
-      obtain ⟨Q1, Q2, Q3, Q4⟩ := Hsh'
+      simp only [Prod.mk.injEq] at Hsh
+      obtain ⟨Q1, Q2, Q3, Q4⟩ := Hsh
       rw [Q1, Q2, Q3, Q4] at a70 a7
       have hadd2_2 := hadd2 2
       simp only [ai'] at hadd2_2
-      obtain ⟨nne, He'⟩ := embanked_precond
-        (WeaklyEmbanked.intro k1 k2 ne f2 f3 f4 f5 ne' Z12' I23' H34' I45' H56'
-          hwf1' hs1s' hs1n' hs1l' hs1a0_odd' hs1a0_lt' hs1a1_lt' hwf6' hs6s' hs6l'
-          n34' n56' n3e' n4e' n5e' n6e' a60' a6') (by omega)
-      obtain ⟨w1, ne, ne'2, nne, w8, ww1, ww2, ww3, ww4, hwemb', I67', Z78', hge',
-        a70', a7', hwf7', hs7s', hs7n', hleq'⟩ := He'
-      refine ⟨nne, ?_, ?_⟩
-      · exact Embanked.intro w1 ne ne'2 nne w8 _ _ _ _ hwemb' I67' Z78' hge'
-          a70' a7' hwf7' hs7s' hs7n' hleq'
-      · refine Add2.intro _ _ _ fun k => ?_
-        match k with
-        | 0 =>
-            simp only [ai']
-            by_cases hE : (0 : ℕ) = i0
-            · rw [ite_eq_left hE]
-              rw [ite_eq_left (by omega : (2 : ℕ) = i0 + 1 + 1)] at hadd2_2
-              omega
-            · rw [ite_eq_right hE]
-              rw [ite_eq_right (by omega : ¬(2 : ℕ) = i0 + 1 + 1)] at hadd2_2
-              omega
-        | (j + 1) =>
-            simp only [ai']
-            have ha7 := a7 j
-            have ha7' := a7' j
-            have hadj := hadd2 (j + 3)
-            simp only [ai'] at hadj
-            by_cases hE : (j + 1 : ℕ) = i0
-            · rw [ite_eq_left hE]
-              rw [ite_eq_left (by omega : (j + 3 : ℕ) = i0 + 1 + 1)] at hadj
-              omega
-            · rw [ite_eq_right hE]
-              rw [ite_eq_right (by omega : ¬(j + 3 : ℕ) = i0 + 1 + 1)] at hadj
-              omega
+      obtain ⟨nne, He'⟩ := embanked_precond Hwe (by omega)
+      obtain ⟨a70', a7', -, -, hs7n', -⟩ := embanked_fields He'
+      rw [hs7n', Nat.sub_zero] at a70'
+      refine ⟨nne, He', ?_⟩
+      clear Hwe He' hs7n' a60' E1 E2 E3 n34' n56 Q1 Q2 Q3 Q4
+      refine Add2.intro _ _ _ fun k => ?_
+      match k with
+      | 0 =>
+          simp only [ai']
+          clear a7 a7' hadd2
+          by_cases hE : (0 : ℕ) = i0
+          · rw [ite_eq_left hE]
+            rw [ite_eq_left (by omega : (2 : ℕ) = i0 + 1 + 1)] at hadd2_2
+            omega
+          · rw [ite_eq_right hE]
+            rw [ite_eq_right (by omega : ¬(2 : ℕ) = i0 + 1 + 1)] at hadd2_2
+            omega
+      | (j + 1) =>
+          simp only [ai']
+          have ha7 := a7 j; have ha7' := a7' j
+          have hadj := hadd2 (j + 3)
+          simp only [ai'] at hadj
+          clear a7 a7' a70 a70' hadd2 hadd2_2
+          by_cases hE : (j + 1 : ℕ) = i0
+          · rw [ite_eq_left hE]
+            rw [ite_eq_left (by omega : (j + 3 : ℕ) = i0 + 1 + 1)] at hadj
+            omega
+          · rw [ite_eq_right hE]
+            rw [ite_eq_right (by omega : ¬(j + 3 : ℕ) = i0 + 1 + 1)] at hadj
+            omega
 
 /-! ## Level 5: `embanked_batch` (Coq lines 3666–4025) -/
 
@@ -2270,10 +2274,6 @@ inductive Add2s : ℕ → S17 → S17 → Prop
 
 lemma add2s_inv {i0 : ℕ} {s1 s2 : S17} (h : Add2s i0 s1 s2) :
     ∀ i, ai' i s1 + (if i ≤ i0 ∧ i % 2 = i0 % 2 then 2 else 0) = ai' i s2 := by
-  cases h with | intro h => exact h
-
-lemma add2_inv {i0 : ℕ} {s1 s2 : S17} (h : Add2 i0 s1 s2) :
-    ∀ i, ai' i s1 + (if i = i0 then 2 else 0) = ai' i s2 := by
   cases h with | intro h => exact h
 
 /-- Coq `Add2s_O`. -/
@@ -2598,39 +2598,6 @@ lemma ctzS_sub {i m : ℕ} (_hi : 0 < i) (h : m < 2 ^ i - 1) :
     have e : v2 + (2 ^ v1 + 1) = (v2 - 2 ^ v1 + 1) + M := by omega
     rw [e, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)] at key
     omega
-
-/-! ### Field accessors (avoid fragile positional destructuring) -/
-
-lemma weaklyEmbanked_fields {s1 s6 : S17} {s_1 h_1 s_2 h_2 : ℕ}
-    (h : WeaklyEmbanked s1 s6 s_1 h_1 s_2 h_2) :
-    WF1 s1 ∧ toS s1 = false ∧ toN s1 = 0 ∧ 3 ≤ toL s1 ∧ Odd s1.1 ∧
-    s1.1 < 2 ^ toL s1 - 1 ∧ ai 0 s1 < 3 * 2 ^ (toL s1 - 1) ∧
-    WF1 s6 ∧ toS s6 = false ∧ toL s6 = toL s1 ∧
-    h_1 = s_1 / 2 ∧ h_2 = s_2 / 2 ∧
-    s_1 + s1.1 = 2 ^ toL s1 ∧ h_1 + s1.1 / 2 + 1 = 2 ^ (toL s1 - 1) ∧
-    s_2 = ai 0 s1 + 2 ^ (toL s1 - 1) ∧ h_2 = ai 0 s1 / 2 + 2 ^ (toL s1 - 2) ∧
-    (ai 1 s1 + 2 ^ (toL s1 - 2) + divpow2r s_2 0 + 1
-      = s6.1 + divpow2r h_1 0 + divpow2r s_1 1) ∧
-    (∀ i, ai (i + 2) s1 + (if i + 2 = toL s1 - 1 then 1 else 0)
-        + divpow2r (2 ^ toL s1 - 1) (i + 2) + divpow2r s_2 (i + 1)
-      = ai i s6 + divpow2r h_1 (i + 1) + divpow2r s_1 (i + 2)) := by
-  obtain ⟨n1, n2, s1, s2, s3, s4, s5, s6, Z12, I23, H34, I45, H56, hwf1, hs1s,
-    hs1n, hs1l, hs1a0_odd, hs1a0_lt, hs1a1_lt, hwf6, hs6s, hs6l, n34, n56, n3e,
-    n4e, n5e, n6e, a60, a6⟩ := h
-  exact ⟨hwf1, hs1s, hs1n, hs1l, hs1a0_odd, hs1a0_lt, hs1a1_lt, hwf6, hs6s,
-    hs6l, n34, n56, n3e, n4e, n5e, n6e, a60, a6⟩
-
-lemma embanked_fields {s1 s7 : S17} {s_1 h_1 s_2 h_2 : ℕ}
-    (h : Embanked s1 s7 s_1 h_1 s_2 h_2) :
-    (ai 1 s1 + 2 ^ (toL s1 - 2) + divpow2r s_2 0 - toN s7 + 1
-      = s7.1 + h_2 + divpow2r h_1 0 + divpow2r s_1 1) ∧
-    (∀ i, ai (i + 2) s1 + (if i + 2 = toL s1 - 1 then 1 else 0)
-        + divpow2r (2 ^ toL s1 - 1) (i + 2) + divpow2r s_2 (i + 1) + divpow2r h_2 i
-      = ai i s7 + divpow2r h_1 (i + 1) + divpow2r s_1 (i + 2)) ∧
-    WF1 s7 ∧ toS s7 = false ∧ toN s7 = 0 ∧ toL s1 = toL s7 := by
-  obtain ⟨n1, s1, s6, s7, s8, s_1, h_1, s_2, h_2, hwemb, I67, Z78, hge, a70, a7,
-    hwf7, hs7s, hs7n, hleq⟩ := h
-  exact ⟨a70, a7, hwf7, hs7s, hs7n, hleq⟩
 
 /-- Coq `le_ctzS_sum`: how one increment moves the scaled quotient. -/
 lemma le_ctzS_sum (i m : ℕ) :

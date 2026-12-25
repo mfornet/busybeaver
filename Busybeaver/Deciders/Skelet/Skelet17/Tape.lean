@@ -1,9 +1,9 @@
 import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Linarith
 import Busybeaver.TM.Table.Parse
 import Busybeaver.TM.Table.Reachability
 import Busybeaver.TM.Table.ClosedSet
 import Busybeaver.Deciders.Sweep
+import Busybeaver.Deciders.Skelet.EvStepTactics
 import Busybeaver.Deciders.Skelet.TapeCalc
 
 /-!
@@ -29,43 +29,25 @@ namespace Deciders.Skelet.Skelet17
 open Turing
 open TM.Table
 
-/-- `evsteps t₁, …, tₙ` applies `n` consecutive single machine steps via
-`Machine.EvStep.step` and closes the chain with `Machine.EvStep.refl`. -/
-local syntax "evsteps " term,+ : tactic
-local macro_rules
-  | `(tactic| evsteps $t:term) =>
-      `(tactic| exact TM.Table.Machine.EvStep.step $t TM.Table.Machine.EvStep.refl)
-  | `(tactic| evsteps $t:term, $ts:term,*) =>
-      `(tactic| refine TM.Table.Machine.EvStep.step $t ?_ <;> evsteps $ts,*)
-
-/-- `evchain t₁, …, tₙ` applies `n` consecutive single machine steps via
-`Machine.EvStep.step`, leaving the remaining goal open for further tactics. -/
-local syntax "evchain " term,+ : tactic
-local macro_rules
-  | `(tactic| evchain $t:term) =>
-      `(tactic| refine TM.Table.Machine.EvStep.step $t ?_)
-  | `(tactic| evchain $t:term, $ts:term,*) =>
-      `(tactic| refine TM.Table.Machine.EvStep.step $t ?_ <;> evchain $ts,*)
-
 /-- Skelet #17: `1RB---_0LC1RE_0LD1LC_1RA1LB_0RB0RA` (`sporadicMachine8`). -/
 abbrev M : Machine 4 1 := mach["1RB---_0LC1RE_0LD1LC_1RA1LB_0RB0RA"]
 
 -- Transitions (A=0, B=1, C=2, D=3, E=4).
-lemma gA0 : M.get 0 0 = .next 1 .right 1 := by decide
-lemma gB0 : M.get 1 0 = .next 0 .left 2 := by decide
-lemma gB1 : M.get 1 1 = .next 1 .right 4 := by decide
-lemma gC0 : M.get 2 0 = .next 0 .left 3 := by decide
-lemma gC1 : M.get 2 1 = .next 1 .left 2 := by decide
-lemma gD0 : M.get 3 0 = .next 1 .right 0 := by decide
-lemma gD1 : M.get 3 1 = .next 1 .left 1 := by decide
-lemma gE0 : M.get 4 0 = .next 0 .right 1 := by decide
-lemma gE1 : M.get 4 1 = .next 0 .right 0 := by decide
+lemma gA0 : M.get 0 0 = .next 1 .right 1 := rfl
+lemma gB0 : M.get 1 0 = .next 0 .left 2 := rfl
+lemma gB1 : M.get 1 1 = .next 1 .right 4 := rfl
+lemma gC0 : M.get 2 0 = .next 0 .left 3 := rfl
+lemma gC1 : M.get 2 1 = .next 1 .left 2 := rfl
+lemma gD0 : M.get 3 0 = .next 1 .right 0 := rfl
+lemma gD1 : M.get 3 1 = .next 1 .left 1 := rfl
+lemma gE0 : M.get 4 0 = .next 0 .right 1 := rfl
+lemma gE1 : M.get 4 1 = .next 0 .right 0 := rfl
 -- blank-edge duplicates (`default = 0`)
-lemma gA0d : M.get 0 default = .next 1 .right 1 := by decide
-lemma gB0d : M.get 1 default = .next 0 .left 2 := by decide
-lemma gC0d : M.get 2 default = .next 0 .left 3 := by decide
-lemma gD0d : M.get 3 default = .next 1 .right 0 := by decide
-lemma gE0d : M.get 4 default = .next 0 .right 1 := by decide
+lemma gA0d : M.get 0 default = .next 1 .right 1 := rfl
+lemma gB0d : M.get 1 default = .next 0 .left 2 := rfl
+lemma gC0d : M.get 2 default = .next 0 .left 3 := rfl
+lemma gD0d : M.get 3 default = .next 1 .right 0 := rfl
+lemma gE0d : M.get 4 default = .next 0 .right 1 := rfl
 
 local notation "𝟙" => (1 : Symbol 1)
 local notation "𝟘" => (0 : Symbol 1)

@@ -141,10 +141,13 @@ lemma take.length {Lb: Turing.ListBlank Γ}: (Lb.take n).length = n :=
   by induction n generalizing Lb <;> simp_all
 
 @[simp]
-theorem take_nth {Lb: Turing.ListBlank Γ} {n i: ℕ} (h: i < n): (Lb.take n)[i]'(by simp [h]) = Lb.nth i :=
-by induction i generalizing n Lb with
-| zero => cases n with | zero => omega | succ n => simp
-| succ i IH => cases n with | zero => omega | succ n => simpa using IH (Nat.lt_of_succ_lt_succ h)
+theorem take_nth {Lb: Turing.ListBlank Γ} {n i: ℕ} (h: i < n): (Lb.take n)[i]'(by simp [h]) = Lb.nth i := by
+  induction i generalizing n Lb with
+  | zero => cases n with | zero => exact absurd h (Nat.not_lt_zero _) | succ n => simp
+  | succ i IH =>
+    cases n with
+    | zero => exact absurd h (Nat.not_lt_zero _)
+    | succ n => simpa using IH (Nat.lt_of_succ_lt_succ h)
 
 @[simp]
 def drop (Lb: Turing.ListBlank Γ): ℕ → ListBlank Γ
@@ -152,18 +155,17 @@ def drop (Lb: Turing.ListBlank Γ): ℕ → ListBlank Γ
 | n + 1 => Lb.tail.drop n
 
 @[simp]
-lemma drop_nth {Lb: Turing.ListBlank Γ}: (Lb.drop n).nth n' = Lb.nth (n + n') :=
-by induction n generalizing Lb with
-| zero => simp
-| succ n IH => simp only [drop]; rw [IH, ← Turing.ListBlank.nth_succ]; congr 1; omega
+lemma drop_nth {Lb: Turing.ListBlank Γ}: (Lb.drop n).nth n' = Lb.nth (n + n') := by
+  induction n generalizing Lb with
+  | zero => rw [Nat.zero_add]; rfl
+  | succ n IH => rw [drop, IH, ← Turing.ListBlank.nth_succ, Nat.succ_add]
 
-lemma append_take_drop {Lb: Turing.ListBlank Γ}: (Lb.take n) ++ (Lb.drop n) = Lb :=
-by
+lemma append_take_drop {Lb: Turing.ListBlank Γ}: (Lb.take n) ++ (Lb.drop n) = Lb := by
   ext i
-  simp
-  split
-  · rename_i h; simp [take_nth h]
-  · rename_i heq; congr 1; omega
+  simp only [append_nth, take.length, drop_nth]
+  split_ifs with h
+  · exact take_nth h
+  · exact congrArg Lb.nth (Nat.add_sub_of_le (Nat.le_of_not_lt h))
 
 end Turing.ListBlank
 
@@ -207,19 +209,12 @@ variable {Γ} [Inhabited Γ]
 @[simp] lemma default_right : (default : Turing.Tape Γ).right = default := rfl
 
 @[simp] lemma write_nth_zero (T : Turing.Tape Γ) (sym : Γ) :
-    (T.write sym).nth (0 : ℤ) = sym := by
-  simp [Turing.Tape.nth, Turing.Tape.write]
+    (T.write sym).nth (0 : ℤ) = sym := rfl
 
 lemma write_nth_of_ne_zero (T : Turing.Tape Γ) (sym : Γ) {i : ℤ} (hi : i ≠ 0) :
     (T.write sym).nth i = T.nth i := by
-  cases i using Int.casesOn with
-  | ofNat n =>
-      cases n with
-      | zero =>
-          cases (hi rfl)
-      | succ _ =>
-          simp [Turing.Tape.nth, Turing.Tape.write]
-  | negSucc _ =>
-      simp [Turing.Tape.nth, Turing.Tape.write]
+  cases i with
+  | ofNat n => cases n with | zero => exact absurd rfl hi | succ _ => rfl
+  | negSucc _ => rfl
 
 end Turing.Tape
