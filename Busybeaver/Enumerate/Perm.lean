@@ -14,28 +14,16 @@ def perm (M: Machine l s) (q q': Label l): Machine l s :=
 namespace perm
 
 @[simp]
-lemma refl: (M.perm q q').perm q q' = M :=
-by {
+lemma refl: (M.perm q q').perm q q' = M := by
   ext lab sym
-  simp [perm]
-  · split
-    · rename_i heq
-      split at heq <;> simp_all
-    · rename_i heq
-      split at heq <;> cases heq
-      simp_all
-}
+  simp only [perm, Machine.map'_get, swap.swap_swap]
+  cases M.get lab sym <;> simp
 
-lemma involutive: Function.Involutive (α:=Machine l s) (Machine.perm · q q') := by
-  simp [Function.Involutive]
+lemma involutive: Function.Involutive (α:=Machine l s) (Machine.perm · q q') := fun _ => refl
 
-lemma single (h: A -[M]-> B): ⟨swap q q' A.state, A.tape⟩ -[M.perm q q']-> ⟨swap q q' B.state, B.tape⟩ :=
-by {
-  obtain ⟨sym, dir, hsymdirB, hsymdirC⟩ := Machine.step.some_rev h
-  refine Machine.step.some' (sym:=A.tape.head) (dir:=dir) (q':=swap q q' B.state) (sym':=sym) ?_ (by rfl) hsymdirC
-  simp [perm]
-  split <;> simp_all
-}
+lemma single (h: A -[M]-> B): ⟨swap q q' A.state, A.tape⟩ -[M.perm q q']-> ⟨swap q q' B.state, B.tape⟩ := by
+  obtain ⟨sym, dir, hdef, hBt⟩ := Machine.step.some_rev h
+  exact Machine.step.some' (by simp [perm, hdef]) rfl hBt
 
 instance isTransformation: @Transformation l s (λ C ↦ ⟨swap q q' C.state, C.tape⟩) (Machine.perm · q q') where
   fCinv C := by simp
@@ -51,6 +39,6 @@ theorem equiv: (M, ⟨C, T⟩) =H (M.perm q q', ⟨swap q q' C, T⟩) := isTrans
 If the states are non-zero, then the two machines are H-equivalent on the default state
 -/
 theorem nz_equi (hq: q ≠ default) (hq': q' ≠ default): (M, default) =H (M.perm q q', default) := by
-  convert equiv
-  change default = swap q q' default
-  rw [swap.ne hq.symm hq'.symm]
+  have heq := equiv (M := M) (q := q) (q' := q') (C := default) (T := default)
+  rw [swap.ne hq.symm hq'.symm] at heq
+  exact heq

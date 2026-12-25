@@ -22,54 +22,29 @@ def translate (T: Turing.Tape (Symbol s)) (S S': Symbol s) (hS: default ≠ S) (
   T.map (translator S S' hS hS')
 
 
-lemma ext [Inhabited α] {T₁ T₂: Turing.Tape α} (h: ∀(i: ℤ), T₁.nth i = T₂.nth i): T₁ = T₂ :=
-by {
-  obtain ⟨Th₁, Tl₁, Tr₁⟩ := T₁
-  obtain ⟨Th₂, Tl₂, Tr₂⟩ := T₂
-  simp
-  constructor
-  · have h0 := h 0
-    simp at h0
-    exact h0
-  constructor
-  · apply Turing.ListBlank.ext
-    intro i
-    have hleft := h $ Int.negSucc i
-    simp [nth] at hleft
-    exact hleft
-  · apply Turing.ListBlank.ext
-    intro i
-    have hright := h $ Int.ofNat (i + 1)
-    simp [nth] at hright
-    exact hright
-}
+lemma ext [Inhabited α] {T₁ T₂: Turing.Tape α} (h: ∀(i: ℤ), T₁.nth i = T₂.nth i): T₁ = T₂ := by
+  cases T₁; cases T₂; congr 1
+  · exact h 0
+  · exact Turing.ListBlank.ext fun i => h (.negSucc i)
+  · exact Turing.ListBlank.ext fun i => h (.ofNat (i + 1))
 
 @[simp]
-lemma map_nth {Γ Γ': Type*} [Inhabited Γ] [Inhabited Γ'] {T: Turing.Tape Γ} (f: PointedMap Γ Γ'): (T.map f).nth i = f.f (T.nth i) :=
-by {
-  obtain ⟨Th, Tl, Tr⟩ := T
-  simp [nth]
-  split
-  · rfl
-  · conv =>
-     pattern (map f _).right
-     simp [map]
-    exact ListBlank.nth_map f Tr _
-  · conv =>
-      pattern (map f _).left
-      simp [map]
-    exact ListBlank.nth_map f Tl _
-}
+lemma map_nth {Γ Γ': Type*} [Inhabited Γ] [Inhabited Γ'] {T: Turing.Tape Γ} (f: PointedMap Γ Γ'): (T.map f).nth i = f.f (T.nth i) := by
+  cases i with
+  | ofNat n => cases n with
+    | zero => rfl
+    | succ n => exact ListBlank.nth_map f T.right n
+  | negSucc n => exact ListBlank.nth_map f T.left n
 
 @[simp]
 lemma default_nth {Γ: Type*} [Inhabited Γ]: nth default i = default (α:=Γ) := by
-  simp [nth]
-  split <;> simp
+  cases i with
+  | ofNat n => cases n <;> rfl
+  | negSucc n => rfl
 
 @[simp]
-lemma map_default {Γ Γ': Type*} [Inhabited Γ] [Inhabited Γ'] {f: PointedMap Γ Γ'}: Turing.Tape.map f default = default := by
-  apply ext
-  simp
+lemma map_default {Γ Γ': Type*} [Inhabited Γ] [Inhabited Γ'] {f: PointedMap Γ Γ'}: Turing.Tape.map f default = default :=
+  ext fun _ => by simp
 
 end Turing.Tape
 
@@ -81,52 +56,28 @@ def translated (M: Machine l s) (S S': Symbol s): Machine l s :=
   | .next sym' dir lab' => .next (swap S S' sym') dir lab'
 
 @[simp]
-lemma translated.involutive {M: Machine l s}: (M.translated S S').translated S S' = M :=
-by {
+lemma translated.involutive {M: Machine l s}: (M.translated S S').translated S S' = M := by
   ext lab sym
-  simp [translated]
-  split <;> {
-    rename_i heq
-    split at heq <;> cases heq
-    simp_all
-  }
-}
+  simp only [translated, Machine.map'_get, swap.swap_swap]
+  cases M.get lab sym <;> simp
 
 variable {S S': Symbol s} (hS: default ≠ S) (hS': default ≠ S')
 
 instance translated.transformation: Transformation (l:=l) (s:=s) (λ C ↦ ⟨C.state, Turing.Tape.translate C.tape S S' hS hS'⟩) (λ M ↦ Machine.translated M S S') where
-  fCinv := by {
-    intro ⟨Cs, Ct⟩
-    simp
-    apply Turing.Tape.ext
-    intro i
-    simp [Turing.Tape.translate, Turing.Tape.translator]
-  }
-
-  fMinv := by {
-    intro M
-    beta_reduce
-    simp
-  }
-
-  simulate := by {
-    intro M A B hAB
-    have ⟨sym, dir, hAnxt, hBtape⟩ := Machine.step.some_rev hAB
-    apply Machine.step.some' (sym:=swap S S' A.tape.head) (sym':=swap S S' sym) (dir:=dir)
-    · simp [translated]
-      split <;> simp_all
-    · rfl
-    · apply Turing.Tape.ext
-      intro i
-      rw [hBtape]
-      rw [Turing.Tape.translate, Turing.Tape.map_move, Turing.Tape.map_write]
-      congr
-  }
+  fCinv C := congrArg (Config.mk C.state) (Turing.Tape.ext fun i => by simp [Turing.Tape.translate, Turing.Tape.translator])
+  fMinv _ := translated.involutive
+  simulate {M A B} hAB := by
+    obtain ⟨sym, dir, hAnxt, hBtape⟩ := Machine.step.some_rev hAB
+    refine Machine.step.some' (sym' := swap S S' sym) (dir := dir) ?_ rfl ?_
+    · simp only [translated, Machine.map'_get, Turing.Tape.translate, Turing.Tape.map,
+        Turing.Tape.translator, swap.swap_swap, hAnxt]
+    · rw [hBtape, Turing.Tape.translate, Turing.Tape.map_move, Turing.Tape.map_write]; rfl
 
 lemma translated.equi_halts: (M, C) =H (M.translated S S', ⟨C.state, C.tape.translate S S' hS hS'⟩) :=
   translated.transformation hS hS' |>.equi_halts
 
 lemma translated.equi_halts' {M: Machine l s} (hS: default ≠ S) (hS': default ≠ S'): (M, default) =H (M.translated S S', default) := by
-  convert translated.equi_halts (M:=M) (C:=default) hS hS'
-  change default = Turing.Tape.translate default S S' hS hS'
-  simp [Turing.Tape.translate]
+  have heq := translated.equi_halts (M := M) (C := default) hS hS'
+  rw [show (default : Config l s).tape = default from rfl, Turing.Tape.translate,
+    Turing.Tape.map_default] at heq
+  exact heq

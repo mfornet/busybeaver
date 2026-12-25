@@ -14,44 +14,28 @@ namespace Turing.Tape.reverse
 variable [Inhabited Γ] {T: Turing.Tape Γ}
 
 @[simp]
-lemma symm: T.reverse.reverse = T :=
-by simp [reverse]
+lemma symm: T.reverse.reverse = T := rfl
 
 @[simp]
-lemma move: T.reverse.move dir = (T.move dir.other).reverse :=
-by cases dir <;> simp [Tape.move, Turing.Dir.other, reverse]
+lemma move: T.reverse.move dir = (T.move dir.other).reverse := by
+  cases dir <;> rfl
 
 @[simp]
 lemma move' (h: dir' = dir.other): T.reverse.move dir = (T.move dir').reverse :=
-by {
-  rw [h]
-  simp
-}
+  h ▸ move
 
 @[simp]
-lemma write: T.reverse.write sym = (T.write sym).reverse :=
-by simp [Tape.write, reverse]
+lemma write: T.reverse.write sym = (T.write sym).reverse := rfl
 
 @[simp]
-lemma head: T.reverse.head = T.head :=
-by simp [reverse]
+lemma head: T.reverse.head = T.head := rfl
 
 @[simp]
 lemma eqv: T.reverse = T'.reverse ↔ T = T' :=
-by {
-  constructor
-  · intro h
-    simp [reverse] at h
-    obtain ⟨Th, Tl, Tr⟩ := T
-    obtain ⟨Th', Tl', Tr'⟩ := T'
-    simp_all
-  · intro h
-    simp [h]
-}
+  ⟨fun h => by simpa only [symm] using congrArg reverse h, congrArg reverse⟩
 
 @[simp]
-lemma default: Turing.Tape.reverse (Γ:=Γ) default = default :=
-  by rfl
+lemma default: Turing.Tape.reverse (Γ:=Γ) default = default := rfl
 
 end Turing.Tape.reverse
 
@@ -67,60 +51,28 @@ def symm (M: Machine l s): Machine l s :=
 namespace symm
 
 @[simp]
-lemma involutive: Function.Involutive (α:=Machine l s) Machine.symm :=
-by {
-  intro x
+lemma involutive: Function.Involutive (α:=Machine l s) Machine.symm := fun x => by
   ext lab sym
-  simp [symm]
-  split
-  · rename_i heq
-    split at heq <;> simp_all
-  · rename_i heq
-    split at heq
-    · simp_all
-    · cases heq
-      simp_all
-}
-
+  simp only [symm, Machine.map_get]
+  cases x.get lab sym <;> simp
 
 def config_reverse (C: Config l s): Config l s := ⟨C.state, C.tape.reverse⟩
 
-lemma config_rev.inv: Function.Involutive (α:=Config l s) config_reverse :=
-by {
-  intro x
-  simp [config_reverse]
-}
+lemma config_rev.inv: Function.Involutive (α:=Config l s) config_reverse := fun _ => rfl
 
-lemma config_reverse.default: config_reverse (l:=l) (s:=s) default = default :=
-by rfl
+lemma config_reverse.default: config_reverse (l:=l) (s:=s) default = default := rfl
 
-lemma single (h: A -[M]-> B): config_reverse A -[M.symm]-> config_reverse B :=
-by {
+lemma single (h: A -[M]-> B): config_reverse A -[M.symm]-> config_reverse B := by
   obtain ⟨sym, dir, hAB, hBtape⟩ := Machine.step.some_rev h
-  apply Machine.step.some' (sym:=A.tape.head) (sym':=sym) (dir:=dir.other)
-  · simp [symm, hAB]
-  · simp
-  · simp
-    exact hBtape
-}
+  exact Machine.step.some' (sym' := sym) (dir := dir.other) (by simp [symm, hAB]) rfl (by simp [hBtape])
 
 instance transformation: @Transformation l s config_reverse symm where
   fCinv := config_rev.inv
   fMinv := symm.involutive
-
   simulate := single
 
 lemma equiv: (M, ⟨q, default⟩) =H (M.symm, ⟨q, default⟩) :=
-by {
-  suffices config_reverse ⟨q, default⟩ = ⟨q, default⟩ by {
-    conv =>
-      pattern (occs:=2) Config.mk q default
-      rw [← this]
-    exact Transformation.equi_halts
-  }
-  simp [config_reverse, default]
-  rfl
-}
+  Transformation.equi_halts (fC := config_reverse) (fM := symm)
 
 lemma same_runtime (hM: M.halts_in n C): M.symm.halts_in n (config_reverse C) :=
   Transformation.same_halt_time hM
@@ -131,62 +83,34 @@ noncomputable def GoingTo (l s : ℕ) (dir: Turing.Dir) :=
 noncomputable def DirectHalts (l s: ℕ) :=
   Finset.univ (α:=Terminating l s) |>.filter (λ M ↦ M.M.get default default = .halt)
 
-lemma right_eq_left: Busybeaver' l s (GoingTo l s .right) = Busybeaver' l s (GoingTo l s .left) :=
-by {
+lemma right_eq_left: Busybeaver' l s (GoingTo l s .right) = Busybeaver' l s (GoingTo l s .left) := by
   apply symm.transformation.same_busybeaver' symm.config_reverse.default
-  apply Finset.ext
-  intro M
-  unfold GoingTo Transformation.lift_terminating
-  simp
-  constructor
-  · intro ⟨sym, nlab, h⟩
-    exists (symm.transformation.lift_terminating symm.config_reverse.default) M
-    simp [Transformation.lift_terminating, symm.involutive M.M]
-    exists sym
-    exists nlab
-    simp [Machine.symm, h, Turing.Dir.other]
-  · intro ⟨M', ⟨sym, nlab, hsym⟩, hM'⟩
-    exists sym
-    exists nlab
-    rw [show M.M = M'.M.symm by rw [← hM']]
-    simp [Machine.symm, hsym, Turing.Dir.other]
-}
+  ext M
+  simp only [GoingTo, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
+  refine ⟨fun ⟨sym, nlab, h⟩ => ⟨symm.transformation.lift_terminating symm.config_reverse.default M,
+    ⟨sym, nlab, by simp only [Transformation.lift_terminating, Machine.symm, Machine.map_get, h, Turing.Dir.other]⟩,
+    by cases M; simp only [Transformation.lift_terminating, Terminating.mk.injEq, and_true]; exact symm.involutive _⟩,
+   fun ⟨M', ⟨sym, nlab, hsym⟩, hM'⟩ =>
+    ⟨sym, nlab, by rw [← hM']; simp only [Transformation.lift_terminating, Machine.symm, Machine.map_get, hsym, Turing.Dir.other]⟩⟩
 
-theorem univ_eq_union: Finset.univ = (GoingTo l s .right) ∪ (GoingTo l s .left) ∪ (DirectHalts l s) :=
-by {
-  apply Finset.ext
-  intro M
-  simp [GoingTo, DirectHalts]
-  cases M.M.get default default <;> simp_all [Turing.Dir.eq_left_or_eq_right.symm]
-}
+theorem univ_eq_union: Finset.univ = (GoingTo l s .right) ∪ (GoingTo l s .left) ∪ (DirectHalts l s) := by
+  ext M
+  simp only [Finset.mem_univ, Finset.mem_union, GoingTo, DirectHalts, Finset.mem_filter, true_and,
+    true_iff]
+  cases M.M.get default default with
+  | halt => exact .inr rfl
+  | next sym dir nlab => cases dir <;> [exact .inl (.inr ⟨sym, nlab, rfl⟩); exact .inl (.inl ⟨sym, nlab, rfl⟩)]
 
 /-
 To compute the busy beaver, it is enough to only consider machine going to the right
 -/
-theorem only_right: Busybeaver l s = Busybeaver' l s (GoingTo l s .right) :=
-by {
+theorem only_right: Busybeaver l s = Busybeaver' l s (GoingTo l s .right) := by
   unfold Busybeaver
-  conv =>
-    lhs
-    pattern Finset.univ
-    rw [univ_eq_union]
-  simp [right_eq_left]
-  suffices Busybeaver' l s (DirectHalts l s) = 0 by {
-    simp [this]
-  }
-  apply Nat.eq_zero_of_le_zero
-  apply Busybeaver'.upper_bound
-  intro ⟨M, n, term⟩ hHalts
-  simp_all [DirectHalts]
-  have hMh: M.halts_in 0 default := by {
-    exists default
-    constructor
-    · unfold LastState
-      simp [default]
-      exact hHalts
-    · exact Multistep.refl
-  }
-  exact term.deterministic hMh
-}
+  rw [univ_eq_union]
+  have hzero : Busybeaver' l s (DirectHalts l s) = 0 :=
+    Nat.eq_zero_of_le_zero <| Busybeaver'.upper_bound fun ⟨M, n, term⟩ hHalts => by
+      simp only [DirectHalts, Finset.mem_filter, Finset.mem_univ, true_and] at hHalts
+      exact Nat.le_of_eq <| term.deterministic ⟨default, by simp only [LastState, Option.isNone_iff_eq_none, Machine.step.none]; exact hHalts, .refl⟩
+  simp [right_eq_left, hzero]
 
 end Machine.symm

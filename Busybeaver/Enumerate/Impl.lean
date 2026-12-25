@@ -16,47 +16,32 @@ instance: Monad Task where
 def PARA_DEPTH: ℕ := 3
 
 lemma BBResult.join.rightcomm: RightCommutative (BBResult.join (l:=l) (s:=s)) where
-  right_comm A B C := by grind
+  right_comm A B C := by
+    simp only [BBResult.join, BBResult.mk.injEq]
+    exact ⟨Nat.max_right_comm _ _ _, add_right_comm _ _ _⟩
 
 def waitMultiset (S: Multiset (Task α)): Task (Multiset α) :=
-  Quotient.liftOn S (λ L ↦ List.waitAll L |>.map Quotient.mk'') (by {
-    intro A B hAB
-    simp [Task.map]
-    induction hAB using List.Perm.recOn with
-    | nil => {
-      simp [List.waitAll]
-    }
-    | @cons X L₁ L₂ hL IH => {
-      simp [List.waitAll, Task.bind, Task.map]
-      congr 1
-    }
-    | @trans A B C hAB hBC IHA IHB => {
-      exact IHA.trans IHB
-    }
-    | @swap A B L => {
-      simp [List.waitAll, Task.bind, Task.map]
-      exact List.Perm.swap A.get B.get L.waitAll.get
-    }
-  })
+  Quotient.liftOn S (λ L ↦ List.waitAll L |>.map Quotient.mk'') fun A B hAB => by
+    simp only [Task.map]
+    induction hAB with
+    | nil => rfl
+    | cons x _ ih =>
+      exact congrArg Task.pure (congrArg (Multiset.cons x.get) (congrArg Task.get ih))
+    | trans _ _ ih1 ih2 => exact ih1.trans ih2
+    | swap a b l =>
+      exact congrArg Task.pure (Quot.sound (List.Perm.swap a.get b.get l.waitAll.get))
 
 @[simp]
-lemma waitMultiset.empty: (waitMultiset (∅: Multiset <| Task α)).get = 0 := by
-  rfl
+lemma waitMultiset.empty: (waitMultiset (∅: Multiset <| Task α)).get = 0 := rfl
 
 @[simp]
 lemma waitMultiset.get (f: α → Task β) (S: Multiset α): (waitMultiset <| S.map f).get = S.map (λ a ↦ f a |>.get) :=
-by {
-  induction S using Quotient.inductionOn
-  rename_i L
-  simp [waitMultiset, Task.map]
-  induction L with
-  | nil => {
-    simp [List.waitAll]
-  }
-  | cons head tail IH => {
-    simp [List.waitAll, Task.bind, Task.map, IH]
-  }
-}
+  Quotient.inductionOn S fun L => by
+    simp only [waitMultiset, Task.map]
+    induction L with
+    | nil => rfl
+    | cons head tail IH =>
+      simpa [List.waitAll, Task.bind, Task.map] using congrArg (Multiset.cons (f head).get) IH
 
 set_option linter.unusedVariables false in
 def BBComputeP (decider: (M': Machine l s) → HaltM M' Unit) (M: Machine l s): BBResult l s :=
@@ -88,122 +73,32 @@ def BBComputeP (decider: (M': Machine l s) → HaltM M' Unit) (M: Machine l s): 
   }
   loop M |>.get
 
+private lemma fold_eq_foldl {l s} (b : BBResult l s) (S : Multiset (BBResult l s)) :
+    Multiset.fold BBResult.join b S = S.foldl BBResult.join b := by
+  induction S using Multiset.induction_on generalizing b with
+  | empty => rfl
+  | cons a t ih =>
+    rw [Multiset.fold_cons_left, Multiset.foldl_cons, ih]; clear ih
+    induction t using Multiset.induction_on generalizing b with
+    | empty => exact BBResult.join.commutative.comm a b
+    | cons x u ih2 =>
+      rw [Multiset.foldl_cons, Multiset.foldl_cons, ih2, BBResult.join.rightcomm.right_comm]
+
 @[csimp]
-lemma BBCompute.impl: @BBCompute = @BBComputeP := by {
+lemma BBCompute.impl: @BBCompute = @BBComputeP := by
   funext l s decider M
   induction M using BBCompute.induct decider with
-  | case1 M' hM' h | case4 M' hM' h => {
-    simp only [BBCompute, h]
-    simp only [BBComputeP, BBComputeP.loop, h]
-  }
-  | case3 M' n C hC h hntrans => {
-    unfold BBCompute
-    simp [h, hntrans]
-    unfold BBComputeP
-    unfold BBComputeP.loop
-    simp at hntrans
-    simp [h, hntrans]
-  }
-  | case2 M' n C hC h hntrans IH => {
-    unfold BBCompute
-    simp [h, hntrans]
-    unfold BBComputeP
-    unfold BBComputeP.loop
-    simp at hntrans
-    simp [h]
-
+  | case1 M' hM' h | case4 M' hM' h =>
+    rw [BBCompute, BBComputeP, BBComputeP.loop]; simp only [h]
+  | case3 M' n C hC h hntrans =>
+    rw [BBCompute, BBComputeP, BBComputeP.loop]
+    simp only [h, hntrans, ↓reduceDIte, Nat.not_lt.mp hntrans]
+  | case2 M' n C hC h hntrans IH =>
+    rw [BBCompute, BBComputeP, BBComputeP.loop]
+    simp only [h, hntrans, ↓reduceDIte, Nat.not_le.mpr hntrans, Finset.fold, fold_eq_foldl,
+      Finset.attach_val]
     split
-    · absurd hntrans
-      simp
-      trivial
-    split
-    ·
-      simp [Finset.fold, Multiset.fold]
-      rw [Multiset.foldr_swap]
-      congr 1
-      · funext A B
-        simp [BBResult.join]
-        constructor
-        · exact Nat.max_comm B.val A.val
-        · exact AddCommMagma.add_comm B.undec A.undec
-
-      let next := (next_machines M' C.state C.tape.head).val
-      have hmap :
-        (fun M'_1 : { x // x ∈ next } => BBCompute decider ↑M'_1)
-          = (fun M'_1 : { x // x ∈ next } => (BBComputeP.loop decider ↑M'_1).get) := by
-            funext M'_1
-            simpa [BBComputeP] using (IH M'_1)
-      have hpt : ∀ x ∈ next, (BBComputeP.loop decider x).get = BBCompute decider x := by
-        intro x hx
-        have hix : x ∈ next_machines M' C.state C.tape.head := by
-          simpa [next] using hx
-        have hIH := IH ⟨x, hix⟩
-        simpa [BBComputeP] using hIH.symm
-      have hAttachLoop :
-        Multiset.map (fun M'_1 : { x // x ∈ next } => BBCompute decider ↑M'_1) next.attach
-          = Multiset.map (fun a => (BBComputeP.loop decider a).get) next := by
-            calc
-              Multiset.map (fun M'_1 : { x // x ∈ next } => BBCompute decider ↑M'_1) next.attach
-                = Multiset.map (fun M'_1 : { x // x ∈ next } => (BBComputeP.loop decider ↑M'_1).get) next.attach := by
-                    simp [hmap]
-              _ = Multiset.map (fun a => (BBComputeP.loop decider a).get) (Multiset.map Subtype.val next.attach) := by
-                    symm
-                    simpa [Function.comp] using
-                      (Multiset.map_map (g := (fun a => (BBComputeP.loop decider a).get)) (f := Subtype.val) next.attach)
-              _ = Multiset.map (fun a => (BBComputeP.loop decider a).get) next := by
-                    simp [Multiset.attach_map_val]
-      have hLoopBB :
-        Multiset.map (fun a => (BBComputeP.loop decider a).get) next
-          = Multiset.map (BBCompute decider) next := by
-            exact Multiset.map_congr rfl hpt
-      calc
-        Multiset.map (fun M'_1 : { x // x ∈ (next_machines M' C.state C.tape.head).val } =>
-            BBCompute decider ↑M'_1) (next_machines M' C.state C.tape.head).val.attach
-          = Multiset.map (fun M'_1 : { x // x ∈ next } => BBCompute decider ↑M'_1) next.attach := by
-              simp [next]
-        _ = Multiset.map (fun a => (BBComputeP.loop decider a).get) next := hAttachLoop
-        _ = (waitMultiset (Multiset.map (BBComputeP.loop decider)
-            (next_machines M' C.state C.tape.head).val)).get := by
-              simp [next]
-    ·
-      simp [Finset.fold, Multiset.fold]
-      rw [Multiset.foldr_swap]
-      congr 1
-      · funext A B
-        simp [BBResult.join]
-        constructor
-        · exact Nat.max_comm B.val A.val
-        · exact AddCommMagma.add_comm B.undec A.undec
-
-      let next := (next_machines M' C.state C.tape.head).val
-      have hmap :
-        (fun M'_1 : { x // x ∈ next } => BBCompute decider ↑M'_1)
-          = (fun M'_1 : { x // x ∈ next } => (BBComputeP.loop decider ↑M'_1).get) := by
-            funext M'_1
-            simpa [BBComputeP] using (IH M'_1)
-      have hAttachLoop :
-        Multiset.map (fun M'_1 : { x // x ∈ next } => BBCompute decider ↑M'_1) next.attach
-          = Multiset.map (fun a => (BBComputeP.loop decider a).get) next := by
-            calc
-              Multiset.map (fun M'_1 : { x // x ∈ next } => BBCompute decider ↑M'_1) next.attach
-                = Multiset.map (fun M'_1 : { x // x ∈ next } => (BBComputeP.loop decider ↑M'_1).get) next.attach := by
-                    simp [hmap]
-              _ = Multiset.map (fun a => (BBComputeP.loop decider a).get) (Multiset.map Subtype.val next.attach) := by
-                    symm
-                    simpa [Function.comp] using
-                      (Multiset.map_map (g := (fun a => (BBComputeP.loop decider a).get)) (f := Subtype.val) next.attach)
-              _ = Multiset.map (fun a => (BBComputeP.loop decider a).get) next := by
-                    simp [Multiset.attach_map_val]
-      have hpt : ∀ x ∈ next, (BBComputeP.loop decider x).get = BBCompute decider x := by
-        intro x hx
-        have hix : x ∈ next_machines M' C.state C.tape.head := by
-          simpa [next] using hx
-        have hIH := IH ⟨x, hix⟩
-        simpa [BBComputeP] using hIH.symm
-      have hLoopBB :
-        Multiset.map (fun a => (BBComputeP.loop decider a).get) next
-          = Multiset.map (BBCompute decider) next := by
-            exact Multiset.map_congr rfl hpt
-      exact hAttachLoop.trans hLoopBB
-  }
-}
+    · simp only [Bind.bind, Pure.pure, Task.bind, waitMultiset.get]
+      exact congrArg (Multiset.foldl BBResult.join _)
+        (Multiset.map_congr rfl fun x _ => IH x)
+    · simp only [Task.spawn]; rfl
