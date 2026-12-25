@@ -151,4 +151,15 @@ theorem b_pow4 : ∀ k (n : PosNum), b (pow4 k n) = 2 ^ (2 * k) * (b n + 1) - 1
       rw [hY]
       omega
 
+@[simp] theorem ofNatSucc_cast : ∀ n : ℕ, ((PosNum.ofNatSucc n : PosNum) : ℕ) = n + 1
+  | 0 => rfl
+  | n + 1 => by simp [PosNum.ofNatSucc, PosNum.cast_succ, ofNatSucc_cast n]
+
+/-- Identify a `PosNum` numeral literal with its explicit binary tree in `O(log n)` steps. -/
+theorem posNum_eq_of_cast {n : ℕ} {p : PosNum} (h : (p : ℕ) = n + 1) :
+    (OfNat.ofNat (n + 1) : PosNum) = p :=
+  PosNum.to_nat_inj.mp (by
+    change ((PosNum.ofNatSucc n : PosNum) : ℕ) = (p : ℕ)
+    rw [ofNatSucc_cast, h])
+
 end Deciders.Skelet.ShiftOverflow

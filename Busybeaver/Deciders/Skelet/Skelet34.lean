@@ -1,6 +1,3 @@
-import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Cases
 import Busybeaver.Deciders.Skelet.EvStepTactics
 import Busybeaver.TM.Table.Parse
 import Busybeaver.Deciders.Skelet.ShiftOverflowBins
@@ -33,21 +30,21 @@ local notation "𝟙" => (1 : Symbol 1)
 local notation "𝟘" => (0 : Symbol 1)
 
 -- Transitions (A=0, B=1, C=2, D=3, E=4).
-lemma gA0 : M.get 0 0 = .next 1 .right 1 := by decide
-lemma gA1 : M.get 0 1 = .next 1 .left 2 := by decide
-lemma gB0 : M.get 1 0 = .next 0 .right 2 := by decide
-lemma gB1 : M.get 1 1 = .next 0 .right 1 := by decide
-lemma gC0 : M.get 2 0 = .next 1 .left 3 := by decide
-lemma gC1 : M.get 2 1 = .next 0 .left 0 := by decide
-lemma gD0 : M.get 3 0 = .next 1 .left 4 := by decide
-lemma gE0 : M.get 4 0 = .next 1 .left 0 := by decide
-lemma gE1 : M.get 4 1 = .next 1 .right 0 := by decide
+lemma gA0 : M.get 0 0 = .next 1 .right 1 := rfl
+lemma gA1 : M.get 0 1 = .next 1 .left 2 := rfl
+lemma gB0 : M.get 1 0 = .next 0 .right 2 := rfl
+lemma gB1 : M.get 1 1 = .next 0 .right 1 := rfl
+lemma gC0 : M.get 2 0 = .next 1 .left 3 := rfl
+lemma gC1 : M.get 2 1 = .next 0 .left 0 := rfl
+lemma gD0 : M.get 3 0 = .next 1 .left 4 := rfl
+lemma gE0 : M.get 4 0 = .next 1 .left 0 := rfl
+lemma gE1 : M.get 4 1 = .next 1 .right 0 := rfl
 -- blank-edge
-lemma gA0d : M.get 0 default = .next 1 .right 1 := by decide
-lemma gB0d : M.get 1 default = .next 0 .right 2 := by decide
-lemma gC0d : M.get 2 default = .next 1 .left 3 := by decide
-lemma gD0d : M.get 3 default = .next 1 .left 4 := by decide
-lemma gE0d : M.get 4 default = .next 1 .left 0 := by decide
+lemma gA0d : M.get 0 default = .next 1 .right 1 := rfl
+lemma gB0d : M.get 1 default = .next 0 .right 2 := rfl
+lemma gC0d : M.get 2 default = .next 1 .left 3 := rfl
+lemma gD0d : M.get 3 default = .next 1 .left 4 := rfl
+lemma gE0d : M.get 4 default = .next 1 .left 0 := rfl
 
 /-- Rightward directed configuration (Coq `l {{q}}> r`). -/
 def headR (q : Label 4) (L R : ListBlank (Symbol 1)) : Config 4 1 := ⟨q, Tape.mk' L R⟩
@@ -140,16 +137,17 @@ Iterated increment by `u ≤ b m` (Coq `D_run`).
 -/
 lemma D_run {n : Num} {m : PosNum} (u : ℕ) (hu : u ≤ b m) :
     D n m -[M]->* D ((u : Num) + n) (addN u m) := by
-  induction' u with u ih generalizing n m;
-  · simpa using Machine.EvStep.refl
-  · -- From `hu : u+1 ≤ b m` get `hbm : 0 < b m` by omega.
-    have hbm : 0 < b m := by
-      linarith;
-    convert ( D_inc ( Deciders.Skelet.ShiftOverflow.bgt0_has0 hbm ) ).trans ( ih _ ) using 1;
-    · congr! 1;
-      norm_num [ add_assoc, Num.add ];
-      cases n <;> aesop;
-    · rw [ Deciders.Skelet.ShiftOverflow.b_succ hbm ] ; omega
+  induction u generalizing n m with
+  | zero => simpa using Machine.EvStep.refl
+  | succ u ih =>
+      have hbm : 0 < b m := by omega
+      have hstep := (D_inc (n := n) (bgt0_has0 hbm)).trans
+        (ih (n := Num.succ n) (m := m.succ) (by rw [b_succ hbm]; omega))
+      have hnum : (u : Num) + Num.succ n = ((u + 1 : ℕ) : Num) + n :=
+        Num.to_nat_inj.mp (by simp [Num.cast_succ]; omega)
+      have hadd : addN u m.succ = addN (u + 1) m :=
+        (Function.iterate_succ_apply PosNum.succ u m).symm
+      rwa [hnum, hadd] at hstep
 
 /-- Run to saturation (Coq `D_finish`). -/
 lemma D_finish {n : Num} {m : PosNum} :
@@ -172,17 +170,6 @@ lemma R_inc_all1 {n : PosNum} (h : All1 n) (l : ListBlank (Symbol 1)) :
       rw [headL_cons]
       evsteps step_left_mk' gC1 _ _, step_left_head gA1 _ _
 
-/-- Start of the reset cycle (Coq `start_reset`). -/
-lemma start_reset (n : Num) {m : PosNum} (h : All1 m) :
-    D n m -[M]->* E (Num.succ n) 1 m.succ := by
-  unfold D
-  refine (L_inc n _).trans ?_
-  rw [L_as_K]
-  evchain step_right_mk' gB1 _ _, step_right_mk' gB0 _ _, step_left_mk' gC1 _ _, step_right_mk' gA0 _ _, step_right_mk' gB0 _ _, step_left_mk' gC0 _ _, step_left_mk' gD0 _ _, step_right_mk' gE1 _ _, step_left_mk' gA1 _ _, step_left_mk' gC1 _ _, step_right_mk' gA0 _ _, step_right_mk' gB0 _ _, step_left_mk' gC1 _ _, step_right_mk' gA0 _ _, step_right_mk' gB0 _ _, step_left_mk' gC1 _ _, step_right_mk' gA0 _ _, step_right_mk' gB0 _ _
-  refine (R_inc_all1 h _).trans ?_
-  rw [headL_cons]
-  evsteps step_left_mk' gC1 _ _, step_left_mk' gA1 _ _, step_left_mk' gC1 _ _, step_right_mk' gA0 _ _, step_right_mk' gB0 _ _, step_left_mk' gC1 _ _, step_right_mk' gA0 _ _, step_right_mk' gB0 _ _, step_left_mk' gC0 _ _, step_left_mk' gD0 _ _, step_right_mk' gE1 _ _, step_left_mk' gA1 _ _, step_left_mk' gC1 _ _, step_left_head gA1 _ _
-
 /-- `start_reset` as a strict-progress step (Coq `start_reset'`). -/
 lemma start_reset' (n : Num) {m : PosNum} (h : All1 m) :
     D n m -[M]->+ E (Num.succ n) 1 m.succ := by
@@ -194,6 +181,11 @@ lemma start_reset' (n : Num) {m : PosNum} (h : All1 m) :
   refine (R_inc_all1 h _).trans ?_
   rw [headL_cons]
   evsteps step_left_mk' gC1 _ _, step_left_mk' gA1 _ _, step_left_mk' gC1 _ _, step_right_mk' gA0 _ _, step_right_mk' gB0 _ _, step_left_mk' gC1 _ _, step_right_mk' gA0 _ _, step_right_mk' gB0 _ _, step_left_mk' gC0 _ _, step_left_mk' gD0 _ _, step_right_mk' gE1 _ _, step_left_mk' gA1 _ _, step_left_mk' gC1 _ _, step_left_head gA1 _ _
+
+/-- Start of the reset cycle (Coq `start_reset`). -/
+lemma start_reset (n : Num) {m : PosNum} (h : All1 m) :
+    D n m -[M]->* E (Num.succ n) 1 m.succ :=
+  (start_reset' n h).to_evstep
 
 /-- Coq `eat_LI`. -/
 lemma eat_LI (l : side) (t : PosNum) :
@@ -312,91 +304,71 @@ lemma step_reset (n : Num) (m : PosNum) (a : Symbol 1) (hinv : (n : ℕ) ≤ b m
     ∃ (n' : Num) (m' : PosNum),
       (E n a m -[M]->* E n' 0 m') ∧ (n' : ℕ) < (n : ℕ) ∧ (n' : ℕ) ≤ b m' := by
   obtain ⟨k, n', hK, hn⟩ := prepare_K n hpos
-  refine ⟨n', pow4 k (f m a k).succ, ?_, ?_, ?_⟩
+  have h2k : 1 ≤ 2 ^ k := Nat.one_le_two_pow
+  have hmul : (n' : ℕ) ≤ 2 ^ (k + 1) * (n' : ℕ) := Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)
+  refine ⟨n', pow4 k (f m a k).succ, ?_, by omega, ?_⟩
   · unfold E; rw [hK]; exact drop_KI a (by omega) (K n')
-  · nlinarith [Nat.one_le_pow k 2 (by norm_num : 0 < 2),
-      Nat.one_le_pow (k + 1) 2 (by norm_num : 0 < 2)]
-  · have hbt : b (addN (2 ^ k - 1) m) = b m - (2 ^ k - 1) := by
-      apply b_add; omega
-    have hbf1 : b (f1 m a k) ≥ 2 * b (addN (2 ^ k - 1) m) := by
-      unfold f1; split_ifs <;> simp_all +decide [b]
-    have hbm' : b (pow4 k (f m a k).succ) ≥ 2 * b (f1 m a k) := by
-      rw [b_pow4]
-      rw [show b (f m a k).succ = b (f1 m a k) * 2 from ?_]
-      · exact Nat.le_sub_one_of_lt (by
-          nlinarith only [Nat.one_le_pow (2 * k) 2 (by norm_num : 0 < 2),
-            Nat.zero_le (b (f1 m a k))])
-      · rw [show f m a k = (f1 m a k).bit0 from ?_, b_succ]
-        · exact Nat.sub_eq_of_eq_add <| by
-            rw [show b (f1 m a k |> PosNum.bit0) = 2 * b (f1 m a k) + 1 from rfl]; ring
-        · exact Nat.succ_pos _
-        · exact f_as_f1 m a k
-    have hbm_ge : 2 ^ k - 1 ≤ b m := by omega
-    nlinarith [hbt, hbf1, hbm', hinv, hn, pow_succ' 2 k,
-      Nat.sub_add_cancel (show 1 ≤ 2 ^ k from Nat.one_le_pow _ _ (by decide)),
-      Nat.sub_add_cancel hbm_ge, Nat.zero_le (n' : ℕ), Nat.zero_le (b (f1 m a k)),
-      Nat.zero_le (b (addN (2 ^ k - 1) m))]
+  · have hbt : b (addN (2 ^ k - 1) m) = b m - (2 ^ k - 1) := b_add _ (by omega)
+    have hbf1 : 2 * b (addN (2 ^ k - 1) m) ≤ b (f1 m a k) := by
+      unfold f1; split_ifs <;> simp [b]
+    have hfsucc : b (f m a k).succ = 2 * b (f1 m a k) := by rw [f_as_f1]; rfl
+    have hbm' : 2 * b (f1 m a k) ≤ b (pow4 k (f m a k).succ) := by
+      rw [b_pow4, hfsucc]
+      have := Nat.mul_le_mul_right (2 * b (f1 m a k) + 1) (Nat.one_le_two_pow (n := 2 * k))
+      omega
+    omega
 
-/-
-Coq `do_reset`.
--/
+/-- Coq `do_reset`. -/
 lemma do_reset (n : Num) (m : PosNum) (a : Symbol 1) (hinv : (n : ℕ) ≤ b m) (hpos : 0 < (n : ℕ)) :
     ∃ m' : PosNum, E n a m -[M]->* E 0 0 m' := by
-  obtain ⟨ n', m', h ⟩ := step_reset n m a hinv hpos;
-  obtain ⟨ h₁, h₂, h₃ ⟩ := h;
-  induction' h₂ : ( n' : ℕ ) using Nat.strong_induction_on with k ih generalizing n' m';
-  by_cases h₄ : 0 < ( n' : ℕ );
-  · obtain ⟨ n'', m'', h₅, h₆, h₇ ⟩ := step_reset n' m' 0 ( by linarith ) h₄;
-    exact ih _ ( by linarith ) _ _ ( h₁.trans h₅ ) ( by linarith ) ( by linarith ) rfl;
-  · cases n' <;> aesop
+  obtain ⟨n', m', h₁, h₂, h₃⟩ := step_reset n m a hinv hpos
+  induction hn : (n' : ℕ) using Nat.strong_induction_on generalizing n' m' with
+  | _ k ih =>
+      cases n' with
+      | zero => exact ⟨m', h₁⟩
+      | pos p =>
+          have hp : 0 < ((Num.pos p : Num) : ℕ) := by simp [PosNum.cast_pos]
+          obtain ⟨n'', m'', h₅, h₆, h₇⟩ := step_reset (Num.pos p) m' 0 h₃ hp
+          exact ih _ (by omega) n'' m'' (h₁.trans h₅) (by omega) h₇ rfl
 
-/-
-Coq `D_next`.
--/
+/-- Coq `D_next`. -/
 lemma D_next (m : PosNum) : ∃ m' : PosNum, D 0 m -[M]->+ D 0 m' := by
-  -- Let `m'' := (addN (b m) m : PosNum).succ`
-  let m'' := (addN (b m) m : PosNum).succ;
-  -- We obtain a `D finish` step and use it to produce the intermediate configuration `D (b m : Num) (addN (b m) m)`.
-  -- Then we `start_reset'` (for `E`) and `do_reset` (for `E` to `E 0 0`) to reach the final `D 0 m'`.
-  let finishStep : D 0 m -[M]->* D (b m : Num) (addN (b m) m) := by
+  let m'' := (addN (b m) m).succ
+  have hsucc : b m'' = ((addN (b m) m : PosNum) : ℕ) := b0_succ (b_add_self m)
+  have hle : ((Num.succ (b m : Num) : Num) : ℕ) ≤ b m'' := by
+    rw [hsucc, addN_cast]
+    have : 1 ≤ (m : ℕ) := m.one_le_cast
+    simp [Num.cast_succ]
+  have hpos : 0 < ((Num.succ (b m : Num) : Num) : ℕ) := by simp [Num.cast_succ]
+  obtain ⟨m', hsteps⟩ := do_reset (Num.succ (b m : Num)) m'' 1 hle hpos
+  have finishStep : D 0 m -[M]->* D (b m : Num) (addN (b m) m) := by
     simpa using D_finish (n := 0) (m := m)
-  have hreset : ∃ m' : PosNum, D 0 m -[M]->+ D 0 m' := by
-    have hall : All1 (addN (b m) m) := b0_all1 (b_add_self m);
-    have hsucc : b m'' = ((addN (b m) m : PosNum) : ℕ) := by
-      exact b0_succ ( b_add_self m )
-    have hle : ((Num.succ (b m : Num) : Num) : ℕ) ≤ b m'' := by
-      rw [hsucc];
-      simp +arith +decide [ Num.cast_succ, addN_cast ]
-    have hpos : 0 < ((Num.succ (b m : Num) : Num) : ℕ) := by
-      simp [Num.cast_succ]
-    obtain ⟨m', hsteps⟩ := do_reset (Num.succ (b m : Num)) m'' 1 hle hpos
-    use m';
-    have c2 : D (b m : Num) (addN (b m) m) -[M]->+ E (Num.succ (b m : Num)) 1 m'' := start_reset' (b m : Num) hall;
-    exact Trans.trans (Trans.trans finishStep c2) hsteps;
-  exact hreset
+  exact ⟨m', Trans.trans (Trans.trans finishStep (start_reset' _ (b0_all1 (b_add_self m)))) hsteps⟩
 
-/-- `n`-fold application of the machine step (computable). -/
-private def stepN : ℕ → Config 4 1 → Option (Config 4 1)
-  | 0, c => some c
-  | n + 1, c => (Machine.step M c).bind (stepN n)
+private def stepFn : Label 4 → Symbol 1 → Stmt 4 1
+  | 0, 0 => .next 1 .right 1
+  | 0, 1 => .next 1 .left 2
+  | 1, 0 => .next 0 .right 2
+  | 1, 1 => .next 0 .right 1
+  | 2, 0 => .next 1 .left 3
+  | 2, 1 => .next 0 .left 0
+  | 3, 0 => .next 1 .left 4
+  | 3, 1 => .halt
+  | 4, 0 => .next 1 .left 0
+  | 4, 1 => .next 1 .right 0
 
-/-- A successful `stepN` run yields an `EvStep` reachability. -/
-private lemma stepN_evstep : ∀ (n : ℕ) {c d : Config 4 1}, stepN n c = some d → c -[M]->* d
-  | 0, c, d, h => by
-      simp only [stepN, Option.some.injEq] at h; subst h; exact Machine.EvStep.refl
-  | n + 1, c, d, h => by
-      rw [stepN] at h
-      cases hc : Machine.step M c with
-      | none => rw [hc] at h; simp at h
-      | some c1 =>
-          rw [hc] at h
-          exact Machine.EvStep.step hc (stepN_evstep n h)
+private lemma stepFn_eq : ∀ q a, stepFn q a = M.get q a := by decide
 
-set_option maxRecDepth 8192 in
 /-- `init` reaches `D 0 1441` (Coq `c0 -->* D 0 1441`). -/
 lemma enters : init -[M]->* D 0 1441 := by
-  refine stepN_evstep 608 ?_
-  decide
+  have h1441 : (1441 : PosNum) =
+      PosNum.one.bit0.bit1.bit1.bit0.bit1.bit0.bit0.bit0.bit0.bit1 :=
+    posNum_eq_of_cast (by simp [PosNum.cast_bit0, PosNum.cast_bit1])
+  rw [h1441]
+  exact RawCfg.run_evstep_fn stepFn_eq 608 RawCfg.toConfig_init
+    (d := ⟨2, 0, [], 1 :: 0 :: 1 :: 0 :: RList PosNum.one.bit0.bit1.bit1.bit0.bit1.bit0.bit0.bit0.bit0.bit1⟩)
+    (by simp [RawCfg.toConfig, D, L, headL_empty, Tape.mk', ← mk_RList, ListBlank.cons_mk]; rfl)
+    rfl
 
 /-- Skelet #34 (`sporadicMachine11`) does not halt (Coq `nonhalt`). -/
 theorem nonHalting : ¬ M.halts init := by

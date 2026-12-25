@@ -1,6 +1,4 @@
 import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Cases
 import Busybeaver.Deciders.Skelet.EvStepTactics
 import Busybeaver.TM.Table.Parse
 import Busybeaver.Deciders.Skelet.ShiftOverflowBins
@@ -34,21 +32,21 @@ local notation "𝟙" => (1 : Symbol 1)
 local notation "𝟘" => (0 : Symbol 1)
 
 -- Transitions (A=0, B=1, C=2, D=3, E=4).  Identical to Skelet #34 except `gE1`.
-lemma gA0 : M.get 0 0 = .next 1 .right 1 := by decide
-lemma gA1 : M.get 0 1 = .next 1 .left 2 := by decide
-lemma gB0 : M.get 1 0 = .next 0 .right 2 := by decide
-lemma gB1 : M.get 1 1 = .next 0 .right 1 := by decide
-lemma gC0 : M.get 2 0 = .next 1 .left 3 := by decide
-lemma gC1 : M.get 2 1 = .next 0 .left 0 := by decide
-lemma gD0 : M.get 3 0 = .next 1 .left 4 := by decide
-lemma gE0 : M.get 4 0 = .next 1 .left 0 := by decide
-lemma gE1 : M.get 4 1 = .next 1 .right 4 := by decide
+lemma gA0 : M.get 0 0 = .next 1 .right 1 := rfl
+lemma gA1 : M.get 0 1 = .next 1 .left 2 := rfl
+lemma gB0 : M.get 1 0 = .next 0 .right 2 := rfl
+lemma gB1 : M.get 1 1 = .next 0 .right 1 := rfl
+lemma gC0 : M.get 2 0 = .next 1 .left 3 := rfl
+lemma gC1 : M.get 2 1 = .next 0 .left 0 := rfl
+lemma gD0 : M.get 3 0 = .next 1 .left 4 := rfl
+lemma gE0 : M.get 4 0 = .next 1 .left 0 := rfl
+lemma gE1 : M.get 4 1 = .next 1 .right 4 := rfl
 -- blank-edge
-lemma gA0d : M.get 0 default = .next 1 .right 1 := by decide
-lemma gB0d : M.get 1 default = .next 0 .right 2 := by decide
-lemma gC0d : M.get 2 default = .next 1 .left 3 := by decide
-lemma gD0d : M.get 3 default = .next 1 .left 4 := by decide
-lemma gE0d : M.get 4 default = .next 1 .left 0 := by decide
+lemma gA0d : M.get 0 default = .next 1 .right 1 := rfl
+lemma gB0d : M.get 1 default = .next 0 .right 2 := rfl
+lemma gC0d : M.get 2 default = .next 1 .left 3 := rfl
+lemma gD0d : M.get 3 default = .next 1 .left 4 := rfl
+lemma gE0d : M.get 4 default = .next 1 .left 0 := rfl
 
 /-- Rightward directed configuration (Coq `l {{q}}> r`). -/
 def headR (q : Label 4) (L R : ListBlank (Symbol 1)) : Config 4 1 := ⟨q, Tape.mk' L R⟩
@@ -160,15 +158,17 @@ lemma D_inc {n : Num} {m : PosNum} (h : Has0 m) :
 /-- Iterated increment by `u ≤ b m` (Coq `D_run`). -/
 lemma D_run {n : Num} {m : PosNum} (u : ℕ) (hu : u ≤ b m) :
     D n m -[M]->* D ((u : Num) + n) (addN u m) := by
-  induction' u with u ih generalizing n m;
-  · simpa using Machine.EvStep.refl
-  · have hbm : 0 < b m := by
-      linarith;
-    convert ( D_inc ( Deciders.Skelet.ShiftOverflow.bgt0_has0 hbm ) ).trans ( ih _ ) using 1;
-    · congr! 1;
-      norm_num [ add_assoc, Num.add ];
-      cases n <;> aesop;
-    · rw [ Deciders.Skelet.ShiftOverflow.b_succ hbm ] ; omega
+  induction u generalizing n m with
+  | zero => simpa using Machine.EvStep.refl
+  | succ u ih =>
+      have hbm : 0 < b m := by omega
+      have hstep := (D_inc (n := n) (bgt0_has0 hbm)).trans
+        (ih (n := Num.succ n) (m := m.succ) (by rw [b_succ hbm]; omega))
+      have hnum : (u : Num) + Num.succ n = ((u + 1 : ℕ) : Num) + n :=
+        Num.to_nat_inj.mp (by simp [Num.cast_succ]; omega)
+      have hadd : addN u m.succ = addN (u + 1) m :=
+        (Function.iterate_succ_apply PosNum.succ u m).symm
+      rwa [hnum, hadd] at hstep
 
 /-- Run to saturation (Coq `D_finish`). -/
 lemma D_finish {n : Num} {m : PosNum} :
@@ -193,7 +193,6 @@ lemma eat_LI (l : side) (t : PosNum) :
   rw [headL_cons]
   evsteps step_left_mk' gC0 _ _, step_left_mk' gD0 _ _, step_left_mk' gE0 _ _, step_left_head gA1 _ _
 
-set_option maxHeartbeats 1000000 in
 /-- Coq `eat_KI`. -/
 lemma eat_KI {t : PosNum} (h : Has0 t) (hP : Has0 t.succ) (l : side) :
     headL 2 (ListBlank.cons 𝟘 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 l)))) (R t)
@@ -397,8 +396,8 @@ lemma leads_3_pow2_r {q : ℕ} {r : PosNum} (h : (r : ℕ) < 2 ^ q) : leads' (3 
           have hcast : ((3 * pow2' k + r' : PosNum) : ℕ) = ((1 : PosNum) : ℕ) := by rw [hc]
           rw [PosNum.cast_add, PosNum.cast_mul, pow2'_cast, PosNum.cast_one] at hcast
           have h3 : 1 ≤ (r' : ℕ) := r'.one_le_cast
-          have h4 : 1 ≤ ((3 : PosNum) : ℕ) := PosNum.one_le_cast 3
-          nlinarith
+          change 3 * 2 ^ k + (r' : ℕ) = 1 at hcast
+          omega
       | bit1 r' =>
           rw [show (3 * pow2' k).bit0 + r'.bit1 = (3 * pow2' k + r').bit1 from by
                 apply PosNum.to_nat_inj.mp; push_cast; ring]
@@ -432,33 +431,22 @@ lemma reset_arith {q r k p : ℕ} (hrlt : r < 2 ^ q) (h2n : 2 * (2 ^ k + 2 ^ (k 
     ∃ (q' r' : ℕ),
       2 ^ (2 * k) * (4 * ((3 * 2 ^ q + r) - 2 * (2 ^ k - 1)) + 3) - 2 = 3 * 2 ^ q' + r'
         ∧ 2 * p ≤ r' ∧ r' < 2 ^ q' := by
-  refine' ⟨ q + 2 * k + 2, _, _, _, _ ⟩;
-  exact 2 ^ ( 2 * k ) * ( 4 * r - 8 * 2 ^ k + 11 ) - 2;
-  · have hc : (1:ℕ) ≤ 2 ^ k := Nat.one_le_two_pow
-    have hr2c : 2 * 2 ^ k ≤ r := by
-      have : 2 * 2 ^ k ≤ 2 * (2 ^ k + 2 ^ (k + 1) * p) := by
-        nlinarith [Nat.zero_le (2 ^ (k + 1) * p)]
-      omega
-    have hpowq : 2 ^ (q + 2 * k + 2) = 4 * (2 ^ (2 * k) * 2 ^ q) := by
-      rw [pow_add, pow_add]; ring
-    set a := 2 ^ (2 * k) with ha
-    set b := 2 ^ q with hb
-    have ha1 : 1 ≤ a := Nat.one_le_two_pow
-    set s := 4 * r - 8 * 2 ^ k + 11 with hs
-    have key : 4 * (3 * b + r - 2 * (2 ^ k - 1)) + 3 = 12 * b + s := by rw [hs]; omega
-    have hexp : a * (12 * b + s) = 12 * (a * b) + a * s := by ring
-    have hY : 2 ≤ a * s := by
-      have hs11 : 11 ≤ s := by omega
-      nlinarith
-    rw [hpowq, key, hexp]
-    omega
-  · refine' le_tsub_of_add_le_left _;
-    ring_nf at *;
-    nlinarith [ pow_pos ( by decide : 0 < 2 ) k, pow_pos ( by decide : 0 < 2 ) ( k * 2 ), Nat.sub_add_cancel ( show 2 ^ k * 8 ≤ r * 4 from by nlinarith [ pow_pos ( by decide : 0 < 2 ) k ] ) ];
-  · rw [ tsub_lt_iff_left ];
-    · norm_num [ pow_add ] at *;
-      nlinarith [ pow_pos ( by decide : 0 < 2 ) k, pow_pos ( by decide : 0 < 2 ) ( 2 * k ), Nat.sub_add_cancel ( show 8 * 2 ^ k ≤ 4 * r from by nlinarith [ pow_pos ( by decide : 0 < 2 ) k ] ) ];
-    · exact le_trans ( by norm_num ) ( Nat.mul_le_mul ( Nat.one_le_pow _ _ ( by norm_num ) ) ( Nat.le_add_left _ _ ) )
+  set a := 2 ^ (2 * k)
+  set s := 4 * r - 8 * 2 ^ k + 11
+  have ha1 : 1 ≤ a := Nat.one_le_two_pow
+  have hc : 1 ≤ 2 ^ k := Nat.one_le_two_pow
+  have hmul : p ≤ 2 ^ (k + 1) * p := Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)
+  have hs_ge : 2 * p + 2 ≤ s := by omega
+  have ha_s : s ≤ a * s := Nat.le_mul_of_pos_left _ ha1
+  have hpowq : 2 ^ (q + 2 * k + 2) = a * (4 * 2 ^ q) := by
+    rw [pow_add, pow_add]; ring
+  refine ⟨q + 2 * k + 2, a * s - 2, ?_, by omega, ?_⟩
+  · have key : 4 * (3 * 2 ^ q + r - 2 * (2 ^ k - 1)) + 3 = 12 * 2 ^ q + s := by omega
+    have hexp : a * (12 * 2 ^ q + s) = 3 * (a * (4 * 2 ^ q)) + a * s := by ring
+    rw [hpowq, key, hexp]; omega
+  · have hslt : s < 4 * 2 ^ q := by omega
+    have hlt : a * s < a * (4 * 2 ^ q) := Nat.mul_lt_mul_of_pos_left hslt (Nat.two_pow_pos (2 * k))
+    rw [hpowq]; omega
 
 /-- Coq `reset_invariant`. -/
 def reset_invariant (n m : PosNum) : Prop :=
@@ -503,9 +491,8 @@ lemma step_reset (n m : PosNum) (hn1 : n ≠ 1) (hinv : reset_invariant n m) :
         rw [show K' n = K (Num.pos n) from rfl, hK]
         exact drop_KI hbound (K (Num.pos p))
       · rw [hnp]
-        have h1 : (1 : ℕ) ≤ 2 ^ (k + 1) := Nat.one_le_two_pow
-        have hp1 : (1 : ℕ) ≤ (p : ℕ) := p.one_le_cast
-        nlinarith [h1, hp1]
+        have hmul : (p : ℕ) ≤ 2 ^ (k + 1) * (p : ℕ) := Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)
+        omega
       · refine ⟨?_, ?_⟩
         · have hnn : n = pow2' k * (PosNum.bit1 p) := by
             apply PosNum.to_nat_inj.mp
@@ -523,10 +510,8 @@ lemma step_reset (n m : PosNum) (hn1 : n ≠ 1) (hinv : reset_invariant n m) :
             rw [b_pow4, hbfk1]
           have hppos : 0 < b (pow4 k (f m k).bit1) := by
             rw [hbpow]
-            have h := Nat.one_le_two_pow (n := 2 * k)
-            have hi : 3 ≤ 2 * (2 * (b m - 2 * (2 ^ k - 1)) + 1) + 1 := by omega
-            have hge : 3 ≤ 2 ^ (2 * k) * (2 * (2 * (b m - 2 * (2 ^ k - 1)) + 1) + 1) := by
-              nlinarith [h, hi]
+            have hge := Nat.mul_le_mul_right (2 * (2 * (b m - 2 * (2 ^ k - 1)) + 1) + 1)
+              (Nat.one_le_two_pow (n := 2 * k))
             omega
           have hbmm : b (pow4 k (f m k).bit1).succ
               = 2 ^ (2 * k) * (4 * (b m - 2 * (2 ^ k - 1)) + 3) - 2 := by
@@ -572,69 +557,66 @@ Coq `E_next`.
 -/
 lemma E_next (m : PosNum) (h : leads (b m)) :
     ∃ m' : PosNum, (E 1 m -[M]->+ E 1 m') ∧ leads (b m') := by
-  -- Apply the lemma `do_reset` to obtain the required `m'` and the leading condition for `b m'`.
   obtain ⟨bm, hbm, hlead⟩ := h
   obtain ⟨k, hk⟩ := b_add_pow2 m
-  have hkcast : b m + m + 1 = 2^k := by
-    convert congr_arg ( fun x : PosNum => ( x : ℕ ) ) hk using 1;
-    · simp +decide [ addN_cast, PosNum.cast_succ ];
-    · exact (pow2'_cast k).symm
-  have hx : (bm + m).succ = pow2' k := by
-    refine' PosNum.to_nat_inj.mp _;
-    simp +decide [ ← hk, hbm, addN_cast ]
-  have hbm2 : b m.bit1 = 2 * b m := rfl
-  -- Prove that $b M0 = 3 * 2^{k+2} + (2^{k+2} - 7)$
-  have hM0 : b ((bm + m).succ.bit0.bit1.bit1.bit0) = 3 * 2^(k+2) + (2^(k+2) - 7) := by
-    rw [ hx ];
-    simp +arith +decide [ b, pow_succ' ];
-    rw [ show b ( pow2' k ) = 2 ^ k - 1 from b_pow2 k ];
-    linarith [ Nat.sub_add_cancel ( show 1 ≤ 2 ^ k from Nat.one_le_pow _ _ ( by decide ) ), Nat.sub_add_cancel ( show 7 ≤ 4 * 2 ^ k from by linarith [ Nat.pow_le_pow_right ( by decide : 1 ≤ 2 ) ( show k ≥ 1 from Nat.pos_of_ne_zero ( by rintro rfl; linarith [ show ( b m : ℕ ) ≥ 0 from Nat.zero_le _, show ( m : ℕ ) ≥ 1 from m.one_le_cast ] ) ) ] ) ];
-  -- Prove that $reset_invariant bm M0$
+  have hkcast : b m + (m : ℕ) + 1 = 2 ^ k := by
+    have h1 := congr_arg (fun x : PosNum => (x : ℕ)) hk
+    rw [PosNum.cast_succ, addN_cast, pow2'_cast] at h1
+    exact h1
+  have hm1 : 1 ≤ (m : ℕ) := m.one_le_cast
+  have hbm1 : 1 ≤ (bm : ℕ) := bm.one_le_cast
+  have hk2 : 4 ≤ 2 ^ k := by
+    rcases k with _ | _ | k
+    · simp at hkcast; omega
+    · simp at hkcast; omega
+    · rw [pow_add]; have : 1 ≤ 2 ^ k := Nat.one_le_two_pow; omega
+  have hx : (bm + m).succ = pow2' k := PosNum.to_nat_inj.mp (by
+    rw [PosNum.cast_succ, PosNum.cast_add, hbm, pow2'_cast, hkcast])
+  have hM0 : b ((bm + m).succ.bit0.bit1.bit1.bit0) = 3 * 2 ^ (k + 2) + (2 ^ (k + 2) - 7) := by
+    rw [hx]
+    have hb : b (pow2' k) = 2 ^ k - 1 := b_pow2 k
+    have hp : 2 ^ (k + 2) = 4 * 2 ^ k := by rw [pow_add]; ring
+    simp only [b, hb]; omega
+  obtain ⟨r, hr⟩ := exists_posNum (2 ^ (k + 2) - 7) (by rw [pow_add]; omega)
   have hinv : reset_invariant bm ((bm + m).succ.bit0.bit1.bit1.bit0) := by
-    refine' ⟨ hlead, k + 2, _ ⟩;
-    -- Let `r = 2^(k+2) - 7`. Prove `(r:ℕ) = 2^(k+2) - 7` (use `Nat.sub_add_cancel`), then prove the two bounds `2*(bm:ℕ) ≤ (r:ℕ)` and `(r:ℕ) < 2^(k+2)` via `omega` (with `hbm`, `hkcast`, `hbm2`, `Nat.one_le_two_pow`, and `m.one_le_cast`).
-    use (Deciders.Skelet.Skelet33.exists_posNum (2^(k+2)-7) (by
-    rcases k with ( _ | _ | k ) <;> simp_all +arith +decide [ Nat.pow_succ' ];
-    grind)).choose
-    generalize_proofs at *;
-    rename_i h; have := h.choose_spec; simp_all +decide [ pow_succ' ] ;
-    exact le_tsub_of_add_le_left ( by linarith [ show ( m : ℕ ) ≥ 1 from m.one_le_cast ] );
-  obtain ⟨ m', hfin, hleads' ⟩ := do_reset bm _ hinv;
+    refine ⟨hlead, k + 2, r, ?_, ?_, ?_⟩
+    · rw [hM0, cast_3pow2_add, hr]
+    · rw [hr, pow_add]; omega
+    · rw [hr, pow_add]; omega
+  obtain ⟨m', hfin, hleads'⟩ := do_reset bm _ hinv
   have hDf : D 0 m.bit1 -[M]->* D (b m.bit1 : Num) (addN (b m.bit1) m.bit1) := by
-    convert D_finish using 1;
-    norm_num;
-  have hidx : succPos (b m.bit1 : Num) = bm.bit1 := by
-    refine' PosNum.to_nat_inj.mp _;
-    simp +decide [ hbm2, hbm ];
-    simp +decide [ ← two_mul, succPos_cast ]
-  have hma : (addN (b m.bit1) m.bit1).succ = ((bm + m).succ).bit0 := by
-    apply PosNum.to_nat_inj.mp; simp [hbm2, addN_cast, hbm]; ring;
-  have hall : All1 (addN (b m.bit1) m.bit1) := by
-    exact b0_all1 ( b_add_self _ );
-  have := start_reset ( b m.bit1 : Num ) hall; simp_all +decide ;
-  exact ⟨ m', by exact Trans.trans ( E_start m ) ( hDf.trans this ) |> fun h => Trans.trans h ( step_reset_odd _ _ ) |> fun h => Trans.trans h hfin, hleads' ⟩
+    simpa using @D_finish 0 m.bit1
+  have hbm2 : b m.bit1 = 2 * b m := rfl
+  have hidx : succPos (b m.bit1 : Num) = bm.bit1 := PosNum.to_nat_inj.mp (by
+    rw [succPos_cast, Num.to_of_nat, hbm2, ← hbm, PosNum.cast_bit1]; omega)
+  have hma : (addN (b m.bit1) m.bit1).succ = (bm + m).succ.bit0 := PosNum.to_nat_inj.mp (by
+    rw [PosNum.cast_succ, addN_cast, PosNum.cast_bit0, PosNum.cast_succ, PosNum.cast_add,
+      hbm2, ← hbm, PosNum.cast_bit1]; omega)
+  have hsr := start_reset (b m.bit1 : Num) (b0_all1 (b_add_self m.bit1))
+  rw [hidx, hma] at hsr
+  exact ⟨m', Trans.trans (E_start m)
+    ((hDf.trans hsr).trans ((step_reset_odd bm _).trans hfin)), hleads'⟩
 
-/-- `n`-fold application of the machine step (computable). -/
-private def stepN : ℕ → Config 4 1 → Option (Config 4 1)
-  | 0, c => some c
-  | n + 1, c => (Machine.step M c).bind (stepN n)
+private def stepFn : Label 4 → Symbol 1 → Stmt 4 1
+  | 0, 0 => .next 1 .right 1
+  | 0, 1 => .next 1 .left 2
+  | 1, 0 => .next 0 .right 2
+  | 1, 1 => .next 0 .right 1
+  | 2, 0 => .next 1 .left 3
+  | 2, 1 => .next 0 .left 0
+  | 3, 0 => .next 1 .left 4
+  | 3, 1 => .halt
+  | 4, 0 => .next 1 .left 0
+  | 4, 1 => .next 1 .right 4
 
-/-- A successful `stepN` run yields an `EvStep` reachability. -/
-private lemma stepN_evstep : ∀ (n : ℕ) {c d : Config 4 1}, stepN n c = some d → c -[M]->* d
-  | 0, c, d, h => by
-      simp only [stepN, Option.some.injEq] at h; subst h; exact Machine.EvStep.refl
-  | n + 1, c, d, h => by
-      rw [stepN] at h
-      cases hc : Machine.step M c with
-      | none => rw [hc] at h; simp at h
-      | some c1 =>
-          rw [hc] at h
-          exact Machine.EvStep.step hc (stepN_evstep n h)
+private lemma stepFn_eq : ∀ q a, stepFn q a = M.get q a := by decide
 
 /-- `init` reaches `E 1 17` (Coq `c0 -->* E 1 17`). -/
-lemma enters : init -[M]->* E 1 17 := by
-  refine stepN_evstep 175 ?_
-  decide
+lemma enters : init -[M]->* E 1 17 :=
+  RawCfg.run_evstep_fn stepFn_eq 175 RawCfg.toConfig_init
+    (d := ⟨2, 0, [0, 1], 1 :: 0 :: 1 :: 0 :: RList 17⟩)
+    (by simp [RawCfg.toConfig, E, K', headL_cons, Tape.mk', ← mk_RList, ListBlank.cons_mk]; rfl)
+    rfl
 
 lemma leads_b_17 : leads (b 17) := by
   refine ⟨PosNum.bit0 (PosNum.bit1 (PosNum.bit1 PosNum.one)), ?_, ?_⟩

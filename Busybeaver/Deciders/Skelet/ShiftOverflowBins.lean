@@ -76,4 +76,30 @@ theorem L_as_K : ∀ n, L n = ListBlank.cons 𝟘 (K n)
   | .zero => by simp [L, K]
   | .pos n => L'_as_K' n
 
+/-- Raw list form of `R` for quotient-free concrete stepping. -/
+def RList : PosNum → List (Symbol 1)
+  | .one => [𝟙, 𝟙]
+  | .bit0 n => 𝟙 :: 𝟘 :: RList n
+  | .bit1 n => 𝟙 :: 𝟙 :: RList n
+
+lemma mk_RList : ∀ n, ListBlank.mk (RList n) = R n
+  | .one => rfl
+  | .bit0 n => by change ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.mk (RList n))) = _; rw [mk_RList]; rfl
+  | .bit1 n => by change ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (ListBlank.mk (RList n))) = _; rw [mk_RList]; rfl
+
+/-- Raw list form of `K'` for quotient-free concrete stepping. -/
+def K'List : PosNum → List (Symbol 1)
+  | .one => [𝟘, 𝟘, 𝟙]
+  | .bit0 n => 𝟘 :: 𝟘 :: 𝟘 :: 𝟘 :: K'List n
+  | .bit1 n => 𝟘 :: 𝟘 :: 𝟙 :: 𝟘 :: K'List n
+
+lemma mk_K'List : ∀ n, ListBlank.mk (K'List n) = K' n
+  | .one => rfl
+  | .bit0 n => by
+      change ListBlank.cons 𝟘 (ListBlank.cons 𝟘 (ListBlank.cons 𝟘 (ListBlank.cons 𝟘 (ListBlank.mk (K'List n))))) = _
+      rw [mk_K'List]; rfl
+  | .bit1 n => by
+      change ListBlank.cons 𝟘 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.mk (K'List n))))) = _
+      rw [mk_K'List]; rfl
+
 end Deciders.Skelet.ShiftOverflowBins
