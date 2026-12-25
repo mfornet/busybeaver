@@ -29,118 +29,61 @@ lemma toConfig_inv {s : S17} {c : Config 4 1} (h : toConfig s c) :
 
 
 
+private lemma tryHalve_toConfig {x : ℕ} {l : List ℕ} {s3 : S17} {c3 : Config 4 1}
+    (h : TryHalve (x, l) s3) (t3 : toConfig s3 c3) :
+    (x = 0 ∧ ∃ a as, l = a :: as ∧ c3 = lower (a :: as)) ∨
+    (∃ q, x = q + 1 ∧ c3 = lower (q :: l)) := by
+  cases h with
+  | one a as => cases t3; exact .inl ⟨rfl, a, as, rfl, rfl⟩
+  | zero n => cases t3; exact .inr ⟨n, rfl, rfl⟩
+
 /-- Coq `Increment_toConfig`. -/
 lemma Increment_toConfig {s1 s2 s3 : S17} {c1 c3 : Config 4 1}
     (h12 : Increment s1 s2) (h23 : TryHalve s2 s3)
     (t1 : toConfig s1 c1) (t3 : toConfig s3 c3) : c1 -[M]->* c3 := by
-  obtain ⟨p, ps, hp, hc1⟩ := toConfig_inv t1
-  obtain ⟨q, qs, hq, hc3⟩ := toConfig_inv t3
-  subst hc1 hc3
-  rcases increment_inv h12 with
-    ⟨x, xs, y, z, zs, hx, hnz, hev, hy, rfl, rfl⟩ | ⟨x, y, xs, hx, rfl, rfl⟩
-  case _ =>
-      obtain ⟨hpx, hpl⟩ := Prod.mk.injEq _ _ _ _ ▸ hp
-      obtain rfl : x = p := by omega
-      subst hpl
-      rcases tryHalve_inv h23 with ⟨h0, a, as, hlist, hs3⟩ | ⟨h0, hs3⟩
-      · -- `x = 0`: the head counter empties and the list halves.
-        obtain rfl : x = 0 := h0
-        rw [hq] at hs3
-        obtain ⟨rfl, rfl⟩ : a = q ∧ as = qs := by
-          have := (Prod.mk.injEq _ _ _ _ ▸ hs3.symm)
-          exact ⟨by omega, this.2⟩
-        have h := increment_O (xs := xs) (y := y) (z := z) (zs := zs) hnz hev hy
-        rw [show xs ++ y :: (z + 1) :: zs = a :: as from hlist] at h
-        exact h
-      · rw [hq] at hs3
-        obtain ⟨hx1, hl1⟩ := Prod.mk.injEq _ _ _ _ ▸ hs3
-        obtain rfl : x = q + 1 := by omega
-        subst hl1
-        exact increment_S_even (x := q) (xs := xs) (y := y) (z := z) (zs := zs)
-          hnz hev (by simpa using hx) hy
-  case _ =>
-      obtain ⟨hpx, hpl⟩ := Prod.mk.injEq _ _ _ _ ▸ hp
-      obtain rfl : x = p := by omega
-      subst hpl
-      rcases tryHalve_inv h23 with ⟨h0, a, as, hlist, hs3⟩ | ⟨h0, hs3⟩
-      · obtain rfl : x = 0 := h0
-        exact absurd hx (by simp [Nat.odd_iff])
-      · rw [hq] at hs3
-        obtain ⟨hx1, hl1⟩ := Prod.mk.injEq _ _ _ _ ▸ hs3
-        obtain rfl : x = q + 1 := by omega
-        subst hl1
-        exact increment_S_odd (by simpa using hx)
-
+  cases h12 with
+  | even hx hnz hev hy =>
+      cases t1
+      rcases tryHalve_toConfig h23 t3 with ⟨rfl, a, as, hlist, rfl⟩ | ⟨q, rfl, rfl⟩
+      · rw [← hlist]; exact increment_O hnz hev hy
+      · exact increment_S_even hnz hev hx hy
+  | odd hx =>
+      cases t1
+      rcases tryHalve_toConfig h23 t3 with ⟨rfl, _⟩ | ⟨q, rfl, rfl⟩
+      · exact absurd hx (by simp [Nat.odd_iff])
+      · exact increment_S_odd hx
 
 /-- Coq `Zero_toConfig`. -/
 lemma Zero_toConfig {s1 s2 s3 : S17} {c1 c3 : Config 4 1}
     (h12 : Zero s1 s2) (h23 : TryHalve s2 s3)
     (t1 : toConfig s1 c1) (t3 : toConfig s3 c3) : c1 -[M]->* c3 := by
-  obtain ⟨p, ps, hp, hc1⟩ := toConfig_inv t1
-  obtain ⟨q, qs, hq, hc3⟩ := toConfig_inv t3
-  subst hc1 hc3
-  obtain ⟨x, xs, y, hnz, hev, hx, hy, rfl, rfl⟩ := zero_inv h12
-  obtain ⟨hpx, hpl⟩ := Prod.mk.injEq _ _ _ _ ▸ hp
-  obtain rfl : x = p := by omega
-  subst hpl
-  rcases tryHalve_inv h23 with ⟨h0, a, as, hlist, hs3⟩ | ⟨h0, hs3⟩
-  · obtain rfl : x = 0 := h0
-    rw [hq] at hs3
-    obtain ⟨rfl, rfl⟩ : a = q ∧ as = qs := by
-      have := (Prod.mk.injEq _ _ _ _ ▸ hs3.symm)
-      exact ⟨by omega, this.2⟩
-    have h := zero_O (xs := xs) (y := y) hnz hev hy
-    rw [show xs ++ [y + 1, 0, 0] = a :: as from hlist] at h
-    exact h
-  · rw [hq] at hs3
-    obtain ⟨hx1, hl1⟩ := Prod.mk.injEq _ _ _ _ ▸ hs3
-    obtain rfl : x = q + 1 := by omega
-    subst hl1
-    exact zero_S (x := q) (xs := xs) (y := y) hnz hev (by simpa using hx) hy
+  cases h12 with
+  | intro hnz hev hx hy =>
+      cases t1
+      rcases tryHalve_toConfig h23 t3 with ⟨rfl, a, as, hlist, rfl⟩ | ⟨q, rfl, rfl⟩
+      · rw [← hlist]; exact zero_O hnz hev hy
+      · exact zero_S hnz hev hx hy
 
 /-- Coq `Overflow_toConfig`. -/
 lemma Overflow_toConfig {s1 s2 s3 s4 : S17} {c1 c4 : Config 4 1}
     (h12 : Overflow s1 s2) (h23 : Zero s2 s3) (h34 : TryHalve s3 s4)
     (t1 : toConfig s1 c1) (t4 : toConfig s4 c4) : c1 -[M]->* c4 := by
-  obtain ⟨p, ps, hp, hc1⟩ := toConfig_inv t1
-  obtain ⟨q, qs, hq, hc4⟩ := toConfig_inv t4
-  subst hc1 hc4
-  obtain ⟨x, xs, y, hnz, hev, hx, hy, rfl, rfl⟩ := overflow_inv h12
-  obtain ⟨hpx, hpl⟩ := Prod.mk.injEq _ _ _ _ ▸ hp
-  obtain rfl : x = p := by omega
-  subst hpl
-  obtain ⟨x', xs', y', _, _, _, hy', h2, h3⟩ := zero_inv h23
-  -- `s2 = (x+1, xs ++ [y+1, 0]) = (x'+1, xs' ++ [y'])` forces
-  -- `x' = x`, `y' = 0`, `xs' = xs ++ [y+1]`.
-  obtain ⟨hx2, hl2⟩ := Prod.mk.injEq _ _ _ _ ▸ h2
-  obtain rfl : x = x' := by omega
-  obtain ⟨hxs', rfl⟩ : xs' = xs ++ [y + 1] ∧ y' = 0 := by
-    have : xs ++ [y + 1, 0] = (xs ++ [y + 1]) ++ [0] := by
-      simp
-    rw [this] at hl2
-    have := List.append_inj' hl2.symm rfl
-    exact ⟨this.1, by simpa using this.2⟩
-  subst hxs'
-  rw [h3] at h34
-  rcases tryHalve_inv h34 with ⟨h0, a, as, hlist, hs4⟩ | ⟨h0, hs4⟩
-  · obtain rfl : x = 0 := h0
-    rw [hq] at hs4
-    obtain ⟨rfl, rfl⟩ : a = q ∧ as = qs := by
-      have := (Prod.mk.injEq _ _ _ _ ▸ hs4.symm)
-      exact ⟨by omega, this.2⟩
-    have h := overflow_O (xs := xs) (y := y) hnz hev hy
-    have hgoal : (xs ++ [y + 1]) ++ [0 + 1, 0, 0] = xs ++ [y + 1, 1, 0, 0] := by
-      simp
-    rw [← hgoal, show (xs ++ [y + 1]) ++ [0 + 1, 0, 0] = a :: as from hlist] at h
-    exact h
-  · rw [hq] at hs4
-    obtain ⟨hx1, hl1⟩ := Prod.mk.injEq _ _ _ _ ▸ hs4
-    obtain rfl : x = q + 1 := by omega
-    have h := overflow_S (x := q) (xs := xs) (y := y) hnz hev (by simpa using hx) hy
-    have hgoal : (xs ++ [y + 1]) ++ [0 + 1, 0, 0] = xs ++ [y + 1, 1, 0, 0] := by
-      simp
-    rw [hl1, hgoal]
-    exact h
+  cases h12 with
+  | @intro x xs y hnz hev hx hy =>
+      cases t1
+      obtain ⟨x', xs', y', _, _, _, _, h2, h3⟩ := zero_inv h23
+      obtain ⟨hx2, hl2⟩ := Prod.mk.injEq _ _ _ _ ▸ h2
+      obtain rfl : x = x' := Nat.succ.inj hx2
+      have hxs : xs ++ [y + 1, 0] = (xs ++ [y + 1]) ++ [0] := by simp
+      rw [hxs] at hl2
+      obtain ⟨rfl, rfl⟩ : xs' = xs ++ [y + 1] ∧ y' = 0 := by
+        have := List.append_inj' hl2.symm rfl
+        exact ⟨this.1, by simpa using this.2⟩
+      rw [h3] at h34
+      have hgoal : (xs ++ [y + 1]) ++ [0 + 1, 0, 0] = xs ++ [y + 1, 1, 0, 0] := by simp
+      rcases tryHalve_toConfig h34 t4 with ⟨rfl, a, as, hlist, rfl⟩ | ⟨q, rfl, rfl⟩
+      · rw [← hlist, hgoal]; exact overflow_O hnz hev hy
+      · rw [hgoal]; exact overflow_S hnz hev hx hy
 
 
 /-! ### The `toConfig` lifting layer (Coq lines 6390–6688) -/
@@ -148,12 +91,7 @@ lemma Overflow_toConfig {s1 s2 s3 s4 : S17} {c1 c4 : Config 4 1}
 /-- `toConfig` is functional. -/
 lemma toConfig_functional {s : S17} {c c' : Config 4 1}
     (h : toConfig s c) (h' : toConfig s c') : c = c' := by
-  obtain ⟨x, xs, hs, rfl⟩ := toConfig_inv h
-  obtain ⟨x', xs', hs', rfl⟩ := toConfig_inv h'
-  rw [hs] at hs'
-  obtain ⟨hx, hl⟩ := Prod.mk.injEq _ _ _ _ ▸ hs'
-  obtain rfl : x = x' := by omega
-  rw [hl]
+  cases h; cases h'; rfl
 
 /-- Coq `Increment_precond_toConfig`. -/
 lemma Increment_precond_toConfig {s1 s2 : S17} (h : Increment s1 s2) :
@@ -232,25 +170,26 @@ lemma OZIH_toConfig {n : ℕ} {s1 s2 s3 s4 s5 : S17} {c1 c5 : Config 4 1}
     exact (Overflow_toConfig O12 Z23 (toConfig_TryHalve_id t3) t1 t3).trans
       (Increments_toConfig I34 (Halve_TryHalve H45) t3 t5)
 
+private lemma embanked_tail_toConfig {n1 m2 : ℕ} {s4 s5 s6 s7 : S17} {c4 c7 : Config 4 1}
+    (I45 : Increments (m2 + 1) s4 s5) (H56 : Halve s5 s6) (I67 : Increments n1 s6 s7)
+    (t4 : toConfig s4 c4) (t7 : toConfig s7 c7) : c4 -[M]->* c7 := by
+  rcases n1 with _ | n1
+  · cases I67
+    exact Increments_toConfig I45 (Halve_TryHalve H56) t4 t7
+  · obtain ⟨c6, t6⟩ := Increments_precond_toConfig I67
+    exact (Increments_toConfig I45 (Halve_TryHalve H56) t4 t6).trans
+      (Increments_toConfig I67 (toConfig_TryHalve_id t7) t6 t7)
+
 /-- Coq `embanked_toConfig`. -/
 lemma embanked_toConfig {s1 s7 : S17} {c1 c7 : Config 4 1}
     {s_1 h_1 s_2 h_2 : ℕ}
     (He : Embanked s1 s7 s_1 h_1 s_2 h_2)
     (t1 : toConfig s1 c1) (t7 : toConfig s7 c7) : c1 -[M]->* c7 := by
-  obtain ⟨n1, s1, s6, s7, s8, s_1, h_1, s_2, h_2, hwemb, I67, Z78, hge, a70,
-    a7, hwf7, hs7s, hs7n, hleq⟩ := He
-  obtain ⟨m1, m2, s1, s2, s3, s4, s5, s6, Z12, I23, H34, I45, H56, hwf1, hs1s,
-    hs1n, hs1l, hs1a0_odd, hs1a0_lt, hs1a1_lt, hwf6, hs6s, hs6l, n34, n56, n3e,
-    n4e, n5e, n6e, a60, a6⟩ := hwemb
+  obtain ⟨n1, s1, s6, s7, s8, s_1, h_1, s_2, h_2, hwemb, I67, Z78, _, _, _, _, _, _, _⟩ := He
+  obtain ⟨m1, m2, s1, s2, s3, s4, s5, s6, Z12, I23, H34, I45, H56, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _⟩ := hwemb
   obtain ⟨c4, t4⟩ := Increments_precond_toConfig I45
-  have step1 : c1 -[M]->* c4 := ZIH_toConfig Z12 I23 H34 t1 t4
-  rcases n1 with _ | n1
-  · cases I67
-    exact step1.trans (Increments_toConfig I45 (Halve_TryHalve H56) t4 t7)
-  · obtain ⟨c6, t6⟩ := Increments_precond_toConfig I67
-    exact step1.trans
-      ((Increments_toConfig I45 (Halve_TryHalve H56) t4 t6).trans
-        (Increments_toConfig I67 (toConfig_TryHalve_id t7) t6 t7))
+  exact (ZIH_toConfig Z12 I23 H34 t1 t4).trans (embanked_tail_toConfig I45 H56 I67 t4 t7)
 
 /-- Coq `embanked_precond_toConfig`. -/
 lemma embanked_precond_toConfig {e ne : S17} {s_1 h_1 s_2 h_2 : ℕ}
@@ -321,26 +260,17 @@ lemma ZIHIO_emb_toConfig {k : ℕ} {e ne ne' : S17} {s_1 h_1 s_2 h_2 : ℕ}
     {c1 c2 : Config 4 1}
     (HZ : ZIHIO k e ne) (He : Embanked ne ne' s_1 h_1 s_2 h_2)
     (t1 : toConfig e c1) (t2 : toConfig ne' c2) : c1 -[M]->* c2 := by
-  obtain ⟨n1, n2, e, z2, z3, z4, z5, ne, Z12, I23, H34, I45, O56, _, _, _, _,
-    _, _, _, _⟩ := HZ
-  obtain ⟨c5, t5⟩ := Increments_precond_toConfig I45
-  have step1 : c1 -[M]->* c5 := ZIH_toConfig Z12 I23 H34 t1 t5
-  obtain ⟨p1, ne, w6, ne', w8, ws1, wh1, ws2, wh2, hwemb, I67, Z78, hge, a70,
-    a7, hwf7, hs7s, hs7n, hleq⟩ := He
-  obtain ⟨q1, q2, ne, v2, v3, v4, v5, w6, Z12b, I23b, H34b, I45b, H56b, _, _,
+  obtain ⟨_, _, _, _, _, _, _, _, Z12, I23, H34, I45, O56, _, _, _, _, _, _, _, _⟩ := HZ
+  obtain ⟨_, _, _, _, _, _, _, _, _, hwemb, I67, _, _, _, _, _, _, _, _⟩ := He
+  obtain ⟨_, _, _, _, _, _, _, _, Z12b, I23b, H34b, I45b, H56b, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := hwemb
+  obtain ⟨c5, t5⟩ := Increments_precond_toConfig I45
   obtain ⟨c6, t6⟩ := Overflow_precond_toConfig O56
-  have step2 : c5 -[M]->* c6 :=
-    Increments_toConfig I45 (toConfig_TryHalve_id t6) t5 t6
   obtain ⟨c4', t4'⟩ := Increments_precond_toConfig I45b
-  have step3 : c6 -[M]->* c4' := OZIH_toConfig O56 Z12b I23b H34b t6 t4'
-  refine step1.trans (step2.trans (step3.trans ?_))
-  rcases p1 with _ | p1
-  · cases I67
-    exact Increments_toConfig I45b (Halve_TryHalve H56b) t4' t2
-  · obtain ⟨c6', t6'⟩ := Increments_precond_toConfig I67
-    exact (Increments_toConfig I45b (Halve_TryHalve H56b) t4' t6').trans
-      (Increments_toConfig I67 (toConfig_TryHalve_id t2) t6' t2)
+  exact (ZIH_toConfig Z12 I23 H34 t1 t5).trans
+    ((Increments_toConfig I45 (toConfig_TryHalve_id t6) t5 t6).trans
+      ((OZIH_toConfig O56 Z12b I23b H34b t6 t4').trans
+        (embanked_tail_toConfig I45b H56b I67 t4' t2)))
 
 /-- Coq `ZIHIO_embanked_batch_toConfig`. -/
 lemma ZIHIO_embanked_batch_toConfig {i k : ℕ} {e ne ne' : S17} {h_1 h_2 : ℕ}
