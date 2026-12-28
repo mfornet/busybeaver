@@ -67,6 +67,67 @@ machines exist), each proves a statement about one specific machine. The proofs
 are imported from the individual `Deciders.Skelet` modules.
 -/
 
+namespace SporadicHelpers
+open Turing
+
+/-- `1^n` prepended to a `ListBlank`. -/
+abbrev Bl (n : ℕ) (L : ListBlank (Symbol 1)) : ListBlank (Symbol 1) :=
+  List.replicate n (1 : Symbol 1) ++ L
+
+lemma cons_zero_empty : ListBlank.cons (0 : Symbol 1) ∅ = ∅ :=
+  ListBlank.cons_default_empty
+
+/-- The `(01)^r` alternating tail (head-nearest `0` first). -/
+def tl01 : ℕ → ListBlank (Symbol 1)
+  | 0 => ∅
+  | r + 1 => ListBlank.cons 0 (ListBlank.cons 1 (tl01 r))
+
+lemma ztl01 : ∀ n, zigzagAcc (1 : Symbol 1) 0 n ∅ = tl01 n
+  | 0 => rfl
+  | n + 1 => by simp only [zigzagAcc, tl01, ztl01 n]
+
+lemma Bl_cons (n : ℕ) (L : ListBlank (Symbol 1)) :
+    Bl n (ListBlank.cons 1 L) = Bl (n + 1) L := (replicate_succ_append 1 n L).symm
+
+/-- Shared 6-segment right-left bounce shared by SM0, SM1, SM3, SM4:
+from `⟨q0, 1^a | 0 1^(N+1) 0 1 R⟩`, writes `1`, `0`, sweeps `N` ones right in `q2`,
+flips the `0` to `1` entering `q3`, and sweeps `N+2` ones left back to `⟨q0, 1^(a+1) | 0 1^(N+2) R⟩`. -/
+lemma rightBounce {M : Machine 4 1} {q0 q1 q2 : Label 4}
+    (g1 : M.get q0 0 = .next 1 .right q1)
+    (g2 : M.get q1 1 = .next 0 .right q2)
+    (g3 : M.get q2 1 = .next 1 .right q2)
+    (g4 : M.get q2 0 = .next 1 .right q0)
+    (g5 : M.get q0 1 = .next 1 .left q0)
+    (a N : ℕ) (R : ListBlank (Symbol 1)) :
+    (⟨q0, Tape.mk' (Bl a ∅)
+        (ListBlank.cons 0 (Bl (N + 1) (ListBlank.cons 0 (ListBlank.cons 1 R))))⟩ : Config 4 1)
+      -[M]->+
+    (⟨q0, Tape.mk' (ListBlank.cons 1 (Bl a ∅))
+        (ListBlank.cons 0 (ListBlank.cons 1 (Bl (N + 1) R)))⟩ : Config 4 1) := by
+  have chain :=
+    (((((Machine.Multistep.single (step_right_mk' g1 (Bl a ∅) (Bl (N + 1) (ListBlank.cons 0 (ListBlank.cons 1 R))))).trans
+      (Machine.Multistep.single (step_right_mk' g2 (ListBlank.cons 1 (Bl a ∅)) (Bl N (ListBlank.cons 0 (ListBlank.cons 1 R)))))).trans
+      (right_run g3 N (ListBlank.cons 0 (ListBlank.cons 1 (Bl a ∅))) (ListBlank.cons 0 (ListBlank.cons 1 R)))).trans
+      (Machine.Multistep.single (step_right_mk' g4 (Bl N (ListBlank.cons 0 (ListBlank.cons 1 (Bl a ∅)))) (ListBlank.cons 1 R)))).trans
+      (left_run g5 (N + 1) (ListBlank.cons 0 (ListBlank.cons 1 (Bl a ∅))) R)).trans
+      (Machine.Multistep.single (step_left_mk' (l₀ := 0) g5 (ListBlank.cons 1 (Bl a ∅)) (Bl (N + 1) R)))
+  exact Machine.Progress.from_multistep' (Nat.succ_pos _) chain
+
+/-- Shared `ClosedSet` non-halting closure for any 2-parameter counter `F a r`
+with `F a (r+1) →+ F (a+1) r`, `F a 0 →+ F 0 (a+1)`, and `init →* F 0 0`. -/
+lemma counter_nonHalting {M : Machine 4 1} (F : ℕ → ℕ → Config 4 1)
+    (hbounce : ∀ a r, F a (r + 1) -[M]->+ F (a + 1) r)
+    (hreset : ∀ a, F a 0 -[M]->+ F 0 (a + 1))
+    (henters : init -[M]->* F 0 0) : ¬ M.halts init :=
+  ClosedSet.nonHalting (p := fun C => ∃ a r, C = F a r) ⟨fun ⟨_, a, r, hr⟩ => by
+    subst hr
+    cases r with
+    | zero => exact ⟨⟨F 0 (a + 1), 0, a + 1, rfl⟩, hreset a⟩
+    | succ r => exact ⟨⟨F (a + 1) r, a + 1, r, rfl⟩, hbounce a r⟩,
+    ⟨F 0 0, 0, 0, rfl⟩, henters⟩
+
+end SporadicHelpers
+
 def sporadicMachine0 : Machine 4 1 := mach["1RB0LE_1RC1RB_1RD1LC_0LE0RB_---1LA"]
 
 /-!
@@ -112,14 +173,13 @@ def F (m r : ℕ) : Config 4 1 :=
       (ListBlank.cons 0 (List.replicate (2 * m + r + 4) (1 : Symbol 1) ++ ListBlank.cons 0 (tp r)))⟩
 
 /-- Abbreviation: `1^n` prepended to a `ListBlank`. -/
-abbrev Bl (n : ℕ) (L : ListBlank (Symbol 1)) : ListBlank (Symbol 1) :=
-  List.replicate n (1 : Symbol 1) ++ L
+abbrev Bl := SporadicHelpers.Bl
 
 local notation "𝟙" => (1 : Symbol 1)
 local notation "𝟘" => (0 : Symbol 1)
 
 lemma cons_zero_empty : ListBlank.cons (0 : Symbol 1) ∅ = ∅ :=
-  ListBlank.cons_default_empty
+  SporadicHelpers.cons_zero_empty
 
 /-- The zigzag accumulator (with writes `1`, `0`) collapses to the `0 :: (10)^k` tail. -/
 lemma zztp : ∀ k, zigzagAcc (1 : Symbol 1) 0 k ∅ = ListBlank.cons 0 (tp k)
@@ -129,22 +189,15 @@ lemma zztp : ∀ k, zigzagAcc (1 : Symbol 1) 0 k ∅ = ListBlank.cons 0 (tp k)
 /-- One bounce: `F m (r+1)` reaches `F (m+1) r` (left edge → left edge). -/
 lemma bounce (m r : ℕ) : F m (r + 1) -[M]->+ F (m + 1) r := by
   set N1 := 2 * m + r + 4
-  have chain :=
-    (((((Machine.Multistep.single (step_right_mk' gC0 (Bl m ∅) (Bl (N1 + 1) (ListBlank.cons 𝟘 (tp (r + 1)))))).trans
-      (Machine.Multistep.single (step_right_mk' gD1 (ListBlank.cons 𝟙 (Bl m ∅)) (Bl N1 (ListBlank.cons 𝟘 (tp (r + 1))))))).trans
-      (right_run gB1 N1 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl m ∅))) (ListBlank.cons 𝟘 (tp (r + 1))))).trans
-      (Machine.Multistep.single (step_right_mk' gB0 (Bl N1 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl m ∅)))) (tp (r + 1))))).trans
-      (left_run gC1 (N1 + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl m ∅))) (ListBlank.cons 𝟘 (tp r)))).trans
-      (Machine.Multistep.single (step_left_mk' (l₀ := 𝟘) gC1 (ListBlank.cons 𝟙 (Bl m ∅)) (Bl (N1 + 1) (ListBlank.cons 𝟘 (tp r)))))
   have hsrc : F m (r + 1) = (⟨2, Tape.mk' (Bl m ∅)
-      (ListBlank.cons 𝟘 (Bl (N1 + 1) (ListBlank.cons 𝟘 (tp (r + 1)))))⟩ : Config 4 1) := by
-    unfold F; rw [show 2 * m + (r + 1) + 4 = N1 + 1 by omega]
+      (ListBlank.cons 𝟘 (Bl (N1 + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (tp r))))))⟩ : Config 4 1) := by
+    unfold F; rw [show 2 * m + (r + 1) + 4 = N1 + 1 by omega]; rfl
   have htgt : F (m + 1) r = (⟨2, Tape.mk' (ListBlank.cons 𝟙 (Bl m ∅))
       (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (N1 + 1) (ListBlank.cons 𝟘 (tp r)))))⟩
       : Config 4 1) := by
     unfold F; rw [show 2 * (m + 1) + r + 4 = N1 + 1 + 1 by omega]; rfl
   rw [hsrc, htgt]
-  exact Machine.Progress.from_multistep' (Nat.succ_pos _) chain
+  exact SporadicHelpers.rightBounce gC0 gD1 gB1 gB0 gC1 m N1 (ListBlank.cons 𝟘 (tp r))
 
 /-- The carry: `F m 0` reaches `F 0 (m+1)` (left edge → right edge → left edge). -/
 lemma reset (m : ℕ) : F m 0 -[M]->+ F 0 (m + 1) := by
@@ -186,12 +239,7 @@ lemma enters : init -[M]->* F 0 0 := by
     step_left_mk' (l₀ := 𝟙) gC1 _ _, step_left_mk' (l₀ := 𝟙) gC1 _ _, step_left_edge gC1 _
 
 theorem nonHalting : ¬ M.halts init :=
-  ClosedSet.nonHalting (p := fun C => ∃ m r, C = F m r) ⟨fun ⟨_, m, r, hr⟩ => by
-    subst hr
-    cases r with
-    | zero => exact ⟨⟨F 0 (m + 1), 0, m + 1, rfl⟩, reset m⟩
-    | succ r => exact ⟨⟨F (m + 1) r, m + 1, r, rfl⟩, bounce m r⟩,
-    ⟨F 0 0, 0, 0, rfl⟩, enters⟩
+  SporadicHelpers.counter_nonHalting F bounce reset enters
 
 end SM0
 
@@ -238,13 +286,10 @@ local notation "𝟙" => (1 : Symbol 1)
 local notation "𝟘" => (0 : Symbol 1)
 
 /-- The `(01)^r` right-tail of the counter configuration (as a `ListBlank`). -/
-def tl : ℕ → ListBlank (Symbol 1)
-  | 0 => ∅
-  | r + 1 => ListBlank.cons 0 (ListBlank.cons 1 (tl r))
+abbrev tl := SporadicHelpers.tl01
 
 /-- Abbreviation: `1^n` prepended to a `ListBlank`. -/
-abbrev Bl (n : ℕ) (L : ListBlank (Symbol 1)) : ListBlank (Symbol 1) :=
-  List.replicate n (1 : Symbol 1) ++ L
+abbrev Bl := SporadicHelpers.Bl
 
 /-- The counter family `F a r`: state B, left `1^a`, right `0 1^(2a+r+3) (01)^r`. -/
 def F (a r : ℕ) : Config 4 1 :=
@@ -252,24 +297,17 @@ def F (a r : ℕ) : Config 4 1 :=
       (ListBlank.cons 0 (Bl (2 * a + r + 3) (tl r)))⟩
 
 lemma cons_zero_empty : ListBlank.cons (0 : Symbol 1) ∅ = ∅ :=
-  ListBlank.cons_default_empty
+  SporadicHelpers.cons_zero_empty
 
 /-- The zigzag accumulator (with writes `0`, `1`) collapses to the `0 :: (01)^k` tail. -/
 lemma ztl : ∀ k,
     ListBlank.cons (0 : Symbol 1) (zigzagAcc (0 : Symbol 1) 1 k (ListBlank.cons 1 ∅)) = tl (k + 1)
   | 0 => rfl
-  | k + 1 => by simp only [zigzagAcc, tl, ztl k]
+  | k + 1 => by simp only [zigzagAcc, SporadicHelpers.tl01, ztl k]
 
 /-- One subbounce: `F a (r+1)` reaches `F (a+1) r` (consume one `(01)` pair). -/
 lemma subbounce (a r : ℕ) : F a (r + 1) -[M]->+ F (a + 1) r := by
   set N := 2 * a + r + 3
-  have chain :=
-    (((((Machine.Multistep.single (step_right_mk' gB0 (Bl a ∅) (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))))).trans
-      (Machine.Multistep.single (step_right_mk' gC1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))))).trans
-      (right_run gA1 N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))).trans
-      (Machine.Multistep.single (step_right_mk' gA0 (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))) (ListBlank.cons 𝟙 (tl r))))).trans
-      (left_run gB1 (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (tl r))).trans
-      (Machine.Multistep.single (step_left_mk' (l₀ := 𝟘) gB1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl (N + 1) (tl r))))
   have hsrc : F a (r + 1) = (⟨1, Tape.mk' (Bl a ∅)
       (ListBlank.cons 𝟘 (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))))⟩ : Config 4 1) := by
     unfold F; rw [show 2 * a + (r + 1) + 3 = N + 1 by omega]; rfl
@@ -277,7 +315,7 @@ lemma subbounce (a r : ℕ) : F a (r + 1) -[M]->+ F (a + 1) r := by
       (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (N + 1) (tl r))))⟩ : Config 4 1) := by
     unfold F; rw [show 2 * (a + 1) + r + 3 = N + 2 by omega]; rfl
   rw [hsrc, htgt]
-  exact Machine.Progress.from_multistep' (Nat.succ_pos _) chain
+  exact SporadicHelpers.rightBounce gB0 gC1 gA1 gA0 gB1 a N (tl r)
 
 /-- The finish: `F a 0` reaches `F 0 (a+1)` (right edge → zigzag back to left edge). -/
 lemma finish (a : ℕ) : F a 0 -[M]->+ F 0 (a + 1) := by
@@ -318,12 +356,7 @@ lemma enters : init -[M]->* F 0 0 := by
     step_left_mk' (l₀ := 𝟙) gB1 _ _, step_left_edge gB1 _
 
 theorem nonHalting : ¬ M.halts init :=
-  ClosedSet.nonHalting (p := fun C => ∃ a r, C = F a r) ⟨fun ⟨_, a, r, hr⟩ => by
-    subst hr
-    cases r with
-    | zero => exact ⟨⟨F 0 (a + 1), 0, a + 1, rfl⟩, finish a⟩
-    | succ r => exact ⟨⟨F (a + 1) r, a + 1, r, rfl⟩, subbounce a r⟩,
-    ⟨F 0 0, 0, 0, rfl⟩, enters⟩
+  SporadicHelpers.counter_nonHalting F subbounce finish enters
 
 end SM1
 
@@ -494,32 +527,21 @@ abbrev Bl (n : ℕ) (L : ListBlank (Symbol 1)) : ListBlank (Symbol 1) :=
   List.replicate n (1 : Symbol 1) ++ L
 
 /-- The `(01)^r` comb (adjacent-to-head first). -/
-def tl : ℕ → ListBlank (Symbol 1)
-  | 0 => ∅
-  | r + 1 => ListBlank.cons 0 (ListBlank.cons 1 (tl r))
+abbrev tl := SporadicHelpers.tl01
 
 /-- The counter family `F a r`: state A reading 0, left `1^a`, right `0 1^(2a+r+2) (01)^r`. -/
 def F (a r : ℕ) : Config 4 1 :=
   ⟨0, Tape.mk' (Bl a ∅) (ListBlank.cons 0 (Bl (2 * a + r + 2) (tl r)))⟩
 
 lemma cons_zero_empty : ListBlank.cons (0 : Symbol 1) ∅ = ∅ :=
-  ListBlank.cons_default_empty
+  SporadicHelpers.cons_zero_empty
 
 /-- The zig-zag accumulator collapses to the `(01)^n` comb. -/
-lemma ztl : ∀ n, zigzagAcc (1 : Symbol 1) 0 n ∅ = tl n
-  | 0 => rfl
-  | n + 1 => by simp only [zigzagAcc, tl, ztl n]
+lemma ztl : ∀ n, zigzagAcc (1 : Symbol 1) 0 n ∅ = tl n := SporadicHelpers.ztl01
 
 /-- One subbounce: `F a (r+1)` reaches `F (a+1) r`. -/
 lemma subbounce (a r : ℕ) : F a (r + 1) -[M]->+ F (a + 1) r := by
   set N := 2 * a + r + 2
-  have chain :=
-    (((((Machine.Multistep.single (step_right_mk' gA0 (Bl a ∅) (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))))).trans
-      (Machine.Multistep.single (step_right_mk' gB1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))))).trans
-      (right_run gE1 N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))).trans
-      (Machine.Multistep.single (step_right_mk' gE0 (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))) (ListBlank.cons 𝟙 (tl r))))).trans
-      (left_run gA1 (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (tl r))).trans
-      (Machine.Multistep.single (step_left_mk' (l₀ := 𝟘) gA1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl (N + 1) (tl r))))
   have hsrc : F a (r + 1) = (⟨0, Tape.mk' (Bl a ∅)
       (ListBlank.cons 𝟘 (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))))⟩ : Config 4 1) := by
     unfold F; rw [show 2 * a + (r + 1) + 2 = N + 1 by omega]; rfl
@@ -527,7 +549,7 @@ lemma subbounce (a r : ℕ) : F a (r + 1) -[M]->+ F (a + 1) r := by
       (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (N + 1) (tl r))))⟩ : Config 4 1) := by
     unfold F; rw [show 2 * (a + 1) + r + 2 = N + 2 by omega]; rfl
   rw [hsrc, htgt]
-  exact Machine.Progress.from_multistep' (Nat.succ_pos _) chain
+  exact SporadicHelpers.rightBounce gA0 gB1 gE1 gE0 gA1 a N (tl r)
 
 /-- The finish: `F a 0` reaches `F 0 (a+1)`. -/
 lemma finish (a : ℕ) : F a 0 -[M]->+ F 0 (a + 1) := by
@@ -563,12 +585,7 @@ lemma enters : init -[M]->* F 0 0 := by
     step_right_mk' gD0 _ _, step_left_mk' (l₀ := 𝟙) gA1 _ _, step_left_edge gA1 _
 
 theorem nonHalting : ¬ M.halts init :=
-  ClosedSet.nonHalting (p := fun C => ∃ a r, C = F a r) ⟨fun ⟨_, a, r, hr⟩ => by
-    subst hr
-    cases r with
-    | zero => exact ⟨⟨F 0 (a + 1), 0, a + 1, rfl⟩, finish a⟩
-    | succ r => exact ⟨⟨F (a + 1) r, a + 1, r, rfl⟩, subbounce a r⟩,
-    ⟨F 0 0, 0, 0, rfl⟩, enters⟩
+  SporadicHelpers.counter_nonHalting F subbounce finish enters
 
 end SM3
 
@@ -604,36 +621,24 @@ lemma gE0d : M.get 4 default = .next 1 .right 0 := rfl
 local notation "𝟙" => (1 : Symbol 1)
 local notation "𝟘" => (0 : Symbol 1)
 
-abbrev Bl (n : ℕ) (L : ListBlank (Symbol 1)) : ListBlank (Symbol 1) :=
-  List.replicate n (1 : Symbol 1) ++ L
+abbrev Bl := SporadicHelpers.Bl
 
-def tl : ℕ → ListBlank (Symbol 1)
-  | 0 => ∅
-  | r + 1 => ListBlank.cons 0 (ListBlank.cons 1 (tl r))
+abbrev tl := SporadicHelpers.tl01
 
 def F (a r : ℕ) : Config 4 1 :=
   ⟨0, Tape.mk' (Bl a ∅) (ListBlank.cons 0 (Bl (2 * a + r + 2) (tl r)))⟩
 
 lemma cons_zero_empty : ListBlank.cons (0 : Symbol 1) ∅ = ∅ :=
-  ListBlank.cons_default_empty
+  SporadicHelpers.cons_zero_empty
 
-lemma ztl : ∀ n, zigzagAcc (1 : Symbol 1) 0 n ∅ = tl n
-  | 0 => rfl
-  | n + 1 => by simp only [zigzagAcc, tl, ztl n]
+lemma ztl : ∀ n, zigzagAcc (1 : Symbol 1) 0 n ∅ = tl n := SporadicHelpers.ztl01
 
 lemma Bl_cons (n : ℕ) (L : ListBlank (Symbol 1)) :
-    Bl n (ListBlank.cons 1 L) = Bl (n + 1) L := (replicate_succ_append 1 n L).symm
+    Bl n (ListBlank.cons 1 L) = Bl (n + 1) L := SporadicHelpers.Bl_cons n L
 
 /-- One subbounce: `F a (r+1)` reaches `F (a+1) r` (same as SM3). -/
 lemma subbounce (a r : ℕ) : F a (r + 1) -[M]->+ F (a + 1) r := by
   set N := 2 * a + r + 2
-  have chain :=
-    (((((Machine.Multistep.single (step_right_mk' gA0 (Bl a ∅) (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))))).trans
-      (Machine.Multistep.single (step_right_mk' gB1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))))).trans
-      (right_run gE1 N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r))))).trans
-      (Machine.Multistep.single (step_right_mk' gE0 (Bl N (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅)))) (ListBlank.cons 𝟙 (tl r))))).trans
-      (left_run gA1 (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl a ∅))) (tl r))).trans
-      (Machine.Multistep.single (step_left_mk' (l₀ := 𝟘) gA1 (ListBlank.cons 𝟙 (Bl a ∅)) (Bl (N + 1) (tl r))))
   have hsrc : F a (r + 1) = (⟨0, Tape.mk' (Bl a ∅)
       (ListBlank.cons 𝟘 (Bl (N + 1) (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (tl r)))))⟩ : Config 4 1) := by
     unfold F; rw [show 2 * a + (r + 1) + 2 = N + 1 by omega]; rfl
@@ -641,7 +646,7 @@ lemma subbounce (a r : ℕ) : F a (r + 1) -[M]->+ F (a + 1) r := by
       (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (Bl (N + 1) (tl r))))⟩ : Config 4 1) := by
     unfold F; rw [show 2 * (a + 1) + r + 2 = N + 2 by omega]; rfl
   rw [hsrc, htgt]
-  exact Machine.Progress.from_multistep' (Nat.succ_pos _) chain
+  exact SporadicHelpers.rightBounce gA0 gB1 gE1 gE0 gA1 a N (tl r)
 
 /-- The finish: `F a 0` reaches `F 0 (a+1)`. -/
 lemma finish (a : ℕ) : F a 0 -[M]->+ F 0 (a + 1) := by
@@ -677,12 +682,7 @@ lemma enters : init -[M]->* F 0 0 := by
     step_left_edge gC1 _, step_left_edge gD0 _
 
 theorem nonHalting : ¬ M.halts init :=
-  ClosedSet.nonHalting (p := fun C => ∃ a r, C = F a r) ⟨fun ⟨_, a, r, hr⟩ => by
-    subst hr
-    cases r with
-    | zero => exact ⟨⟨F 0 (a + 1), 0, a + 1, rfl⟩, finish a⟩
-    | succ r => exact ⟨⟨F (a + 1) r, a + 1, r, rfl⟩, subbounce a r⟩,
-    ⟨F 0 0, 0, 0, rfl⟩, enters⟩
+  SporadicHelpers.counter_nonHalting F subbounce finish enters
 
 end SM4
 

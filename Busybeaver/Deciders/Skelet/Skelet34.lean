@@ -2,17 +2,13 @@ import Busybeaver.Deciders.Skelet.EvStepTactics
 import Busybeaver.TM.Table.Parse
 import Busybeaver.Deciders.Skelet.ShiftOverflowBins
 import Busybeaver.Deciders.Skelet.TapeCalc
-import Busybeaver.Deciders.Skelet.Skelet26
 
 /-!
 ## Skelet #34 (`sporadicMachine11`) development
 
 A Lean port of `Coq-BB5/BusyCoq/Skelet34.v` (sligocki's Skelet #34 analysis).
-Skelet #34 is another shift-overflow binary counter, sharing the `FixedBin` /
-`ShiftOverflow` / `ShiftOverflowBins` arithmetic and tape encodings with Skelet
-#26, and even reusing the pure combinatorial helpers `f`, `f_lt`, `has0_f`,
-`R_f`, `prepare_K` from the Skelet #26 development.  Its reset is a single
-`E`-sweep (no `J`/`E0`/`E1` split), so the argument is shorter than #26.
+Shares `FixedBin`, `ShiftOverflow`, and the general left-counter sweeps /
+reset-closure machinery in `ShiftOverflowBins`.
 -/
 open Turing
 open TM.Table
@@ -21,8 +17,6 @@ open Deciders.Skelet.ShiftOverflow
 open Deciders.Skelet.FixedBin
 
 namespace Deciders.Skelet.Skelet34
-
-open Deciders.Skelet.Skelet26 (f f1 f_as_f1 has0_f f_lt R_f prepare_K)
 
 abbrev M : Machine 4 1 := mach["1RB1LC_0RC0RB_1LD0LA_1LE---_1LA1RA"]
 
@@ -46,8 +40,7 @@ lemma gC0d : M.get 2 default = .next 1 .left 3 := rfl
 lemma gD0d : M.get 3 default = .next 1 .left 4 := rfl
 lemma gE0d : M.get 4 default = .next 1 .left 0 := rfl
 
-/-- Rightward directed configuration (Coq `l {{q}}> r`). -/
-def headR (q : Label 4) (L R : ListBlank (Symbol 1)) : Config 4 1 := ⟨q, Tape.mk' L R⟩
+abbrev headR := ShiftOverflowBins.headR
 
 open TM.Table (headL)
 
@@ -59,55 +52,21 @@ def D (n : Num) (m : PosNum) : Config 4 1 :=
 def E (n : Num) (a : Symbol 1) (m : PosNum) : Config 4 1 :=
   headL 2 (K n) (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons a (R m)))))
 
-/-
-Left counter increment sweep, base case `n = 0` (Coq `L_inc`, `N0` case).
--/
-lemma L_inc_zero (r : ListBlank (Symbol 1)) :
-    headL 2 (L 0) r -[M]->* headR 1 (L' .one) r := by
-  rw [show (L 0) = (∅ : ListBlank (Symbol 1)) from rfl, TM.Table.headL_empty]
-  simp only [L', headR]
-  evsteps step_left_edge gC0 r, step_left_edge gD0 _, step_left_edge gE0 _, step_right_mk' gA0 _ _, step_right_mk' gB1 _ _, step_right_mk' gB1 _ _, step_right_mk' gB1 _ _
+lemma L_inc_zero (r : side) : headL 2 (L 0) r -[M]->* headR 1 (L' .one) r :=
+  L_inc_zero_of gA0 gB1 gC0 gD0 gE0 r
 
-/-- `headL` over a positive left-counter body `L' k`, in explicit `Tape.mk'` form
-(uses `L'_as_K'`). -/
-lemma headL_L' (k : PosNum) (R : ListBlank (Symbol 1)) :
-    headL 2 (L' k) R
-      = (⟨2, Tape.mk' (K' k) (ListBlank.cons (0 : Symbol 1) R)⟩ : Config 4 1) := by
-  rw [L'_as_K']; simp [headL_cons]
+lemma headL_L' (k : PosNum) (R : side) :
+    headL 2 (L' k) R = (⟨2, Tape.mk' (K' k) (ListBlank.cons (0 : Symbol 1) R)⟩ : Config 4 1) :=
+  ShiftOverflowBins.headL_L' 2 k R
 
-/-- Left counter increment sweep on a positive counter (Coq `L_inc`, positive part). -/
-lemma L'_inc (p : PosNum) (r : ListBlank (Symbol 1)) :
-    headL 2 (L' p) r -[M]->* headR 1 (L' (PosNum.succ p)) r := by
-  induction p using PosNum.recOn generalizing r with
-  | one =>
-      simp only [L', headR, headL_cons, PosNum.succ]
-      evchain step_left_mk' gC0 _ _, step_left_mk' gD0 _ _, step_left_mk' gE0 _ _, step_left_edge gA1 _
-      refine Machine.EvStep.trans (L_inc_zero _) ?_
-      simp only [L', headR]
-      evsteps step_right_mk' gB1 _ _, step_right_mk' gB1 _ _, step_right_mk' gB1 _ _, step_right_mk' gB1 _ _
-  | bit1 k ih =>
-      simp only [L', headR, headL_cons, PosNum.succ]
-      evchain step_left_mk' gC0 _ _, step_left_mk' gD0 _ _, step_left_mk' gE0 _ _
-      rw [L'_as_K']
-      evchain step_left_mk' gA1 _ _
-      have key := ih (ListBlank.cons 1 (ListBlank.cons 1 (ListBlank.cons 1 (ListBlank.cons 1 r))))
-      rw [headL_L'] at key
-      refine Machine.EvStep.trans key ?_
-      simp only [headR]
-      evsteps step_right_mk' gB1 _ _, step_right_mk' gB1 _ _, step_right_mk' gB1 _ _, step_right_mk' gB1 _ _
-  | bit0 k ih =>
-      simp only [L', headR, headL_cons, PosNum.succ]
-      evsteps step_left_mk' gC0 _ _, step_left_mk' gD0 _ _, step_left_mk' gE0 _ _, step_right_mk' gA0 _ _, step_right_mk' gB1 _ _, step_right_mk' gB1 _ _, step_right_mk' gB1 _ _
+lemma L'_inc (p : PosNum) (r : side) : headL 2 (L' p) r -[M]->* headR 1 (L' (PosNum.succ p)) r :=
+  L'_inc_of gA0 gA1 gB1 gC0 gD0 gE0 p r
 
-/-- Left counter increment sweep (Coq `L_inc`). -/
-lemma L_inc (n : Num) (r : ListBlank (Symbol 1)) :
-    headL 2 (L n) r -[M]->* headR 1 (L (Num.succ n)) r := by
-  cases n with
-  | zero => exact L_inc_zero r
-  | pos p => exact L'_inc p r
+lemma L_inc (n : Num) (r : side) : headL 2 (L n) r -[M]->* headR 1 (L (Num.succ n)) r :=
+  L_inc_of gA0 gA1 gB1 gC0 gD0 gE0 n r
 
 /-- Right counter increment with no overflow (Coq `R_inc_has0`). -/
-lemma R_inc_has0 {n : PosNum} (h : Has0 n) (l : ListBlank (Symbol 1)) :
+lemma R_inc_has0 {n : PosNum} (h : Has0 n) (l : side) :
     headR 2 (ListBlank.cons 𝟘 l) (R n) -[M]->* headL 0 l (ListBlank.cons 𝟘 (R n.succ)) := by
   induction h generalizing l with
   | bit0 n =>
@@ -132,30 +91,16 @@ lemma D_inc {n : Num} {m : PosNum} (h : Has0 m) :
   rw [headL_cons]
   evsteps step_left_mk' gA1 _ _, step_left_mk' gC1 _ _, step_left_head gA1 _ _
 
-/-
-Iterated increment by `u ≤ b m` (Coq `D_run`).
--/
 lemma D_run {n : Num} {m : PosNum} (u : ℕ) (hu : u ≤ b m) :
-    D n m -[M]->* D ((u : Num) + n) (addN u m) := by
-  induction u generalizing n m with
-  | zero => simpa using Machine.EvStep.refl
-  | succ u ih =>
-      have hbm : 0 < b m := by omega
-      have hstep := (D_inc (n := n) (bgt0_has0 hbm)).trans
-        (ih (n := Num.succ n) (m := m.succ) (by rw [b_succ hbm]; omega))
-      have hnum : (u : Num) + Num.succ n = ((u + 1 : ℕ) : Num) + n :=
-        Num.to_nat_inj.mp (by simp [Num.cast_succ]; omega)
-      have hadd : addN u m.succ = addN (u + 1) m :=
-        (Function.iterate_succ_apply PosNum.succ u m).symm
-      rwa [hnum, hadd] at hstep
+    D n m -[M]->* D ((u : Num) + n) (addN u m) :=
+  D_run_of_inc D D_inc u hu
 
-/-- Run to saturation (Coq `D_finish`). -/
 lemma D_finish {n : Num} {m : PosNum} :
     D n m -[M]->* D ((b m : Num) + n) (addN (b m) m) :=
   D_run (b m) le_rfl
 
 /-- Right counter increment with overflow (Coq `R_inc_all1`). -/
-lemma R_inc_all1 {n : PosNum} (h : All1 n) (l : ListBlank (Symbol 1)) :
+lemma R_inc_all1 {n : PosNum} (h : All1 n) (l : side) :
     headR 2 (ListBlank.cons 𝟘 l) (R n) -[M]->* headL 2 l (R n.succ) := by
   induction h generalizing l with
   | one =>
@@ -182,17 +127,14 @@ lemma start_reset' (n : Num) {m : PosNum} (h : All1 m) :
   rw [headL_cons]
   evsteps step_left_mk' gC1 _ _, step_left_mk' gA1 _ _, step_left_mk' gC1 _ _, step_right_mk' gA0 _ _, step_right_mk' gB0 _ _, step_left_mk' gC1 _ _, step_right_mk' gA0 _ _, step_right_mk' gB0 _ _, step_left_mk' gC0 _ _, step_left_mk' gD0 _ _, step_right_mk' gE1 _ _, step_left_mk' gA1 _ _, step_left_mk' gC1 _ _, step_left_head gA1 _ _
 
-/-- Start of the reset cycle (Coq `start_reset`). -/
 lemma start_reset (n : Num) {m : PosNum} (h : All1 m) :
     D n m -[M]->* E (Num.succ n) 1 m.succ :=
   (start_reset' n h).to_evstep
 
-/-- Coq `eat_LI`. -/
 lemma eat_LI (l : side) (t : PosNum) :
     headL 2 (ListBlank.cons 𝟘 (ListBlank.cons 𝟘 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 l)))) (R t)
-      -[M]->* headL 2 l (R t.bit1.bit1) := by
-  rw [headL_cons]
-  evsteps step_left_mk' gC0 _ _, step_left_mk' gD0 _ _, step_left_mk' gE0 _ _, step_left_head gA1 _ _
+      -[M]->* headL 2 l (R t.bit1.bit1) :=
+  eat_LI_of gA1 gC0 gD0 gE0 l t
 
 /-- Coq `eat_KI`. -/
 lemma eat_KI {t : PosNum} (h : Has0 t) (l : side) :
@@ -204,23 +146,10 @@ lemma eat_KI {t : PosNum} (h : Has0 t) (l : side) :
   rw [headL_cons]
   evsteps step_left_mk' gA1 _ _, step_left_mk' gC1 _ _, step_left_head gA1 _ _
 
-open Deciders.Skelet.FixedBin in
-/-- Increment of a fixed-width `Lk` block (Coq `Lk_inc`). -/
-lemma Lk_inc {k : ℕ} {n n' : Bin k} (hn : Succ n n') (l : side) (r : side) :
-    headL 2 ((Lk n : List (Symbol 1)) ++ l) r -[M]->* headR 1 ((Lk n' : List (Symbol 1)) ++ l) r := by
-  induction hn generalizing l r with
-  | b0 n =>
-      simp only [Lk, ListBlank.append_cons]
-      rw [headL_cons]
-      evsteps step_left_mk' gC0 _ _, step_left_mk' gD0 _ _, step_left_mk' gE0 _ _, step_right_mk' gA0 _ _, step_right_mk' gB1 _ _, step_right_mk' gB1 _ _, step_right_mk' gB1 _ _
-  | @b1 k' np ns hp ih =>
-      simp only [Lk, ListBlank.append_cons]
-      rw [headL_cons]
-      evchain step_left_mk' gC0 _ _, step_left_mk' gD0 _ _, step_left_mk' gE0 _ _, step_left_head gA1 _ _
-      refine (ih l (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 (ListBlank.cons 𝟙 r))))).trans ?_
-      evsteps step_right_mk' gB1 _ _, step_right_mk' gB1 _ _, step_right_mk' gB1 _ _, step_right_mk' gB1 _ _
+lemma Lk_inc {k : ℕ} {n n' : Bin k} (hn : Succ n n') (l r : side) :
+    headL 2 ((Lk n : List (Symbol 1)) ++ l) r -[M]->* headR 1 ((Lk n' : List (Symbol 1)) ++ l) r :=
+  Lk_inc_of gA0 gA1 gB1 gC0 gD0 gE0 hn l r
 
-open Deciders.Skelet.FixedBin in
 /-- Coq `LaR_inc`. -/
 lemma LaR_inc {k : ℕ} (a : Symbol 1) {np ns : Bin k} (hn : Succ np ns) {m : PosNum} (hm : Has0 m)
     (l : side) :
@@ -242,28 +171,16 @@ lemma LaR_inc {k : ℕ} (a : Symbol 1) {np ns : Bin k} (hn : Succ np ns) {m : Po
       rw [headL_cons]
       evsteps step_left_mk' gA1 _ _, step_left_mk' gC1 _ _, step_right_mk' gA0 _ _, step_right_mk' gB0 _ _, step_left_mk' gC1 _ _, step_right_mk' gA0 _ _, step_right_mk' gB0 _ _, step_left_mk' gC0 _ _, step_left_mk' gD0 _ _, step_right_mk' gE1 _ _, step_left_mk' gA1 _ _, step_left_mk' gC1 _ _, step_left_head gA1 _ _
 
-open Deciders.Skelet.FixedBin in
-/-- Coq `LaR_incs`. -/
 lemma LaR_incs {k : ℕ} (a : Symbol 1) {u : ℕ} {np ns : Bin k} (hp : Plus u np ns) {m : PosNum}
     (hu : u ≤ b m) (l : side) :
     headL 2 ((Lk np : List (Symbol 1)) ++ l)
         (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons a (R m)))))
       -[M]->* headL 2 ((Lk ns : List (Symbol 1)) ++ l)
-        (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons a (R (addN u m)))))) := by
-  induction hp generalizing m with
-  | zero n => simpa using Machine.EvStep.refl
-  | @succ ucount bnp bmid bns s p ih =>
-      have hbm : 0 < b m := by omega
-      refine (LaR_inc a s (bgt0_has0 hbm) l).trans ?_
-      have hbound : ucount ≤ b m.succ := by rw [b_succ hbm]; omega
-      have key := ih (m := m.succ) hbound
-      have hw : addN (ucount + 1) m = addN ucount m.succ :=
-        Function.iterate_succ_apply PosNum.succ ucount m
-      rw [hw]
-      exact key
+        (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons a (R (addN u m)))))) :=
+  LaR_incs_of_inc (F := fun b m => headL 2 ((Lk b : List (Symbol 1)) ++ l)
+    (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons a (R m))))))
+    (fun {_ _} s {_} hm => LaR_inc a s hm l) hp hu
 
-open Deciders.Skelet.FixedBin in
-/-- Coq `LaR_max`. -/
 lemma LaR_max {k : ℕ} (a : Symbol 1) {m : PosNum} (hm : 2 ^ k - 1 ≤ b m) (l : side) :
     headL 2 ((Lk (binMin k) : List (Symbol 1)) ++ l)
         (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons a (R m)))))
@@ -271,79 +188,35 @@ lemma LaR_max {k : ℕ} (a : Symbol 1) {m : PosNum} (hm : 2 ^ k - 1 ≤ b m) (l 
         (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons a (R (addN (2 ^ k - 1) m)))))) :=
   LaR_incs a (inc_to_max k) hm l
 
-open Deciders.Skelet.FixedBin in
-/-- Coq `eat_bin_max`. -/
 lemma eat_bin_max (k : ℕ) {t : PosNum} (h : Has0 t) (l : side) :
     headL 2 ((Lk (binMax k) : List (Symbol 1)) ++
         ListBlank.cons 𝟘 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 l)))) (R t)
       -[M]->* headL 2 l
-        (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (R (pow4 k t.succ)))))) := by
-  induction k generalizing t with
-  | zero =>
-      simp only [binMax, Lk, ListBlank.append_empty]
-      exact eat_KI h l
-  | succ k ih =>
-      simp only [binMax, Lk, ListBlank.append_cons]
-      refine (eat_LI _ t).trans ?_
-      exact ih (Has0.bit1 (Has0.bit1 h))
+        (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (R (pow4 k t.succ)))))) :=
+  eat_bin_max_of_eat
+    (mid := fun l => ListBlank.cons 𝟘 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 l))))
+    (post := fun l x => headL 2 l (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (R x))))))
+    eat_LI (fun h l => eat_KI h l) k h l
 
-open Deciders.Skelet.FixedBin in
-/-- Coq `drop_KI`. -/
 lemma drop_KI {k : ℕ} (a : Symbol 1) {m : PosNum} (hm : 2 ^ k - 1 ≤ b m) (l : side) :
     headL 2 ((Lk (binMin k) : List (Symbol 1)) ++
         ListBlank.cons 𝟘 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 l))))
         (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons a (R m)))))
       -[M]->* headL 2 l
-        (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (R (pow4 k (f m a k).succ)))))) := by
-  refine (LaR_max a hm _).trans ?_
-  rw [R_f]
-  exact eat_bin_max k (has0_f m a k) l
+        (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (ListBlank.cons 𝟙 (ListBlank.cons 𝟘 (R (pow4 k (f m a k).succ)))))) :=
+  (LaR_max a hm _).trans (R_f m a k ▸ eat_bin_max k (has0_f m a k) l)
 
-/-- Coq `step_reset`. -/
 lemma step_reset (n : Num) (m : PosNum) (a : Symbol 1) (hinv : (n : ℕ) ≤ b m) (hpos : 0 < (n : ℕ)) :
     ∃ (n' : Num) (m' : PosNum),
-      (E n a m -[M]->* E n' 0 m') ∧ (n' : ℕ) < (n : ℕ) ∧ (n' : ℕ) ≤ b m' := by
-  obtain ⟨k, n', hK, hn⟩ := prepare_K n hpos
-  have h2k : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-  have hmul : (n' : ℕ) ≤ 2 ^ (k + 1) * (n' : ℕ) := Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)
-  refine ⟨n', pow4 k (f m a k).succ, ?_, by omega, ?_⟩
-  · unfold E; rw [hK]; exact drop_KI a (by omega) (K n')
-  · have hbt : b (addN (2 ^ k - 1) m) = b m - (2 ^ k - 1) := b_add _ (by omega)
-    have hbf1 : 2 * b (addN (2 ^ k - 1) m) ≤ b (f1 m a k) := by
-      unfold f1; split_ifs <;> simp [b]
-    have hfsucc : b (f m a k).succ = 2 * b (f1 m a k) := by rw [f_as_f1]; rfl
-    have hbm' : 2 * b (f1 m a k) ≤ b (pow4 k (f m a k).succ) := by
-      rw [b_pow4, hfsucc]
-      have := Nat.mul_le_mul_right (2 * b (f1 m a k) + 1) (Nat.one_le_two_pow (n := 2 * k))
-      omega
-    omega
+      (E n a m -[M]->* E n' 0 m') ∧ (n' : ℕ) < (n : ℕ) ∧ (n' : ℕ) ≤ b m' :=
+  simple_step_reset_of (fun _ _ _ => rfl) (fun {_} a {_} hm l => drop_KI a hm l) n m a hinv hpos
 
-/-- Coq `do_reset`. -/
 lemma do_reset (n : Num) (m : PosNum) (a : Symbol 1) (hinv : (n : ℕ) ≤ b m) (hpos : 0 < (n : ℕ)) :
-    ∃ m' : PosNum, E n a m -[M]->* E 0 0 m' := by
-  obtain ⟨n', m', h₁, h₂, h₃⟩ := step_reset n m a hinv hpos
-  induction hn : (n' : ℕ) using Nat.strong_induction_on generalizing n' m' with
-  | _ k ih =>
-      cases n' with
-      | zero => exact ⟨m', h₁⟩
-      | pos p =>
-          have hp : 0 < ((Num.pos p : Num) : ℕ) := by simp [PosNum.cast_pos]
-          obtain ⟨n'', m'', h₅, h₆, h₇⟩ := step_reset (Num.pos p) m' 0 h₃ hp
-          exact ih _ (by omega) n'' m'' (h₁.trans h₅) (by omega) h₇ rfl
+    ∃ m' : PosNum, E n a m -[M]->* E 0 0 m' :=
+  simple_do_reset_of step_reset n m a hinv hpos
 
-/-- Coq `D_next`. -/
-lemma D_next (m : PosNum) : ∃ m' : PosNum, D 0 m -[M]->+ D 0 m' := by
-  let m'' := (addN (b m) m).succ
-  have hsucc : b m'' = ((addN (b m) m : PosNum) : ℕ) := b0_succ (b_add_self m)
-  have hle : ((Num.succ (b m : Num) : Num) : ℕ) ≤ b m'' := by
-    rw [hsucc, addN_cast]
-    have : 1 ≤ (m : ℕ) := m.one_le_cast
-    simp [Num.cast_succ]
-  have hpos : 0 < ((Num.succ (b m : Num) : Num) : ℕ) := by simp [Num.cast_succ]
-  obtain ⟨m', hsteps⟩ := do_reset (Num.succ (b m : Num)) m'' 1 hle hpos
-  have finishStep : D 0 m -[M]->* D (b m : Num) (addN (b m) m) := by
-    simpa using D_finish (n := 0) (m := m)
-  exact ⟨m', Trans.trans (Trans.trans finishStep (start_reset' _ (b0_all1 (b_add_self m)))) hsteps⟩
+lemma D_next (m : PosNum) : ∃ m' : PosNum, D 0 m -[M]->+ D 0 m' :=
+  simple_D_next_of D E (fun _ => rfl) D_finish start_reset' do_reset m
 
 private def stepFn : Label 4 → Symbol 1 → Stmt 4 1
   | 0, 0 => .next 1 .right 1
@@ -372,12 +245,9 @@ lemma enters : init -[M]->* D 0 1441 := by
 
 /-- Skelet #34 (`sporadicMachine11`) does not halt (Coq `nonhalt`). -/
 theorem nonHalting : ¬ M.halts init := by
-  have cs : ClosedSet M (fun C => ∃ m : PosNum, C = D 0 m) init := by
-    refine ⟨?_, ?_⟩
-    · rintro ⟨C, m, rfl⟩
-      obtain ⟨m', hstep⟩ := D_next m
-      exact ⟨⟨D 0 m', m', rfl⟩, hstep⟩
-    · exact ⟨⟨D 0 1441, 1441, rfl⟩, enters⟩
+  have cs : ClosedSet M (fun C => ∃ m : PosNum, C = D 0 m) init :=
+    ⟨by rintro ⟨C, m, rfl⟩; obtain ⟨m', hstep⟩ := D_next m; exact ⟨⟨D 0 m', m', rfl⟩, hstep⟩,
+     ⟨⟨D 0 1441, 1441, rfl⟩, enters⟩⟩
   exact cs.nonHalting
 
 end Deciders.Skelet.Skelet34
